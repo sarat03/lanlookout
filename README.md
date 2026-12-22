@@ -1,37 +1,114 @@
-<h1><img src="assets/logo.svg" width="32" align="top" alt=""/> LanLookout</h1>
+<div align="center">
 
-A self-hosted monitor for your home network. LanLookout keeps a list of every device on your LAN,
-works out what each one is, watches your internet connection, flags risky open services and,
-with Pi-hole or AdGuard Home, shows which sites each device talks to. It runs as one small Go binary
-or Docker container with a web UI that works on phones and desktops.
+<img src="assets/logo.svg" width="96" height="96" alt="LanLookout logo" />
 
-![Hosts](assets/hosts.jpg)
+<h1>LanLookout</h1>
+
+<p>
+  <strong>A self-hosted home network monitor that discovers every LAN device, fingerprints OS/model, tracks internet health, flags risky open services, and correlates per-device DNS queries.</strong>
+</p>
+
+<p>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT" />
+  </a>
+  <img src="https://img.shields.io/badge/stack-Go%201.25%20%C2%B7%20SolidJS%20%C2%B7%20SQLite%20%2F%20PostgreSQL-24292f?style=flat-square" alt="Stack: Go 1.25, SolidJS, SQLite / PostgreSQL" />
+  <img src="https://img.shields.io/badge/docker-linux%2Famd64%20%C2%B7%20linux%2Farm64-0db7ed?style=flat-square&logo=docker&logoColor=white" alt="Docker: linux/amd64, linux/arm64" />
+</p>
+
+<p>
+  <a href="#quick-start">
+    <img src="https://img.shields.io/badge/Quick_Start-Docker_%26_Go_Binary-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Quick Start: Docker and Go Binary" />
+  </a>
+</p>
+
+<p>
+  <a href="#why-lanlookout">Why LanLookout</a> ·
+  <a href="#how-it-works">How It Works</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#security--scope">Security &amp; Scope</a> ·
+  <a href="#build-from-source">Build from Source</a>
+</p>
+
+</div>
+
+<p align="center"><img src="assets/hosts.jpg" alt="LanLookout Hosts dashboard" width="100%" /></p>
+
+---
+
+## Why LanLookout
+
+LanLookout compiles to a single static Go binary (`CGO_ENABLED=0`) with an embedded SolidJS web UI and stores state locally in SQLite (`scan.db`) or PostgreSQL — no external cloud, controller, or multi-container stack required. It pairs active `arp-scan` sweeps and optional dnsmasq DHCP lease parsing with passive mDNS/Bonjour, UPnP/SSDP, and DHCP listening, then layers internet outage/speed monitoring, risky-port security checks, and Pi-hole/AdGuard Home DNS correlation on top.
+
+| | LanLookout | Basic ARP/Ping Scanners &amp; Router Portals |
+|---|---|---|
+| **Privacy &amp; Hosting** | Self-hosted on your LAN (`scan.db` or PostgreSQL); zero vendor cloud or telemetry | Cloud-tethered router apps or fragmented local scripts |
+| **Device Identification** | `arp-scan` + dnsmasq DHCP leases + passive mDNS/Bonjour, UPnP/SSDP, and DHCP fingerprinting | MAC OUI vendor lookup only |
+| **Security &amp; Internet Health** | Built-in risky-port audit (Telnet, ADB, Docker API, Redis, SMB, etc.), UPnP IGD check, latency/outage history, public IP tracking, and speed tests | Requires separate uptime, port-scan, and speed-test tools |
+| **Per-Device DNS &amp; Threats** | Reads Pi-hole (v6+) and AdGuard Home query logs; alerts on hosts-format threat lists (e.g., URLhaus) | No per-device DNS visibility or threat-list alerting |
+| **Alerts &amp; Integrations** | Shoutrrr (Discord, Telegram, Slack, Gotify, ntfy, Pushover, Matrix, email, webhooks), Home Assistant MQTT discovery, Prometheus `/metrics`, InfluxDB2, REST/Swagger, CSV | Limited webhooks or vendor-locked notifications |
+| **Footprint &amp; License** | Single static Go binary or `linux/amd64` + `linux/arm64` Alpine image; MIT License | Heavy stacks or proprietary firmware |
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    Active["Active Discovery (arp-scan + DHCP Leases)"] --> Engine["LanLookout Go Engine (SQLite or PostgreSQL)"]
+    Passive["Passive Fingerprinting (mDNS / UPnP / DHCP)"] --> Engine
+    External["Pi-hole v6+ / AdGuard Home & WAN Checks"] --> Engine
+    Engine --> Web["Embedded SolidJS Web UI & REST / Swagger API"]
+    Engine --> Outputs["Alerts & Telemetry (Shoutrrr, HA MQTT, Prometheus, InfluxDB2)"]
+```
+
+---
 
 ## Features
 
-- **Every device, identified.** Finds devices with `arp-scan` (and optionally your DHCP leases), then
-  listens to mDNS/Bonjour, UPnP and DHCP to fill in model, OS, services and device type.
-- **Alerts that matter.** New device joined, a watched device went offline or came back, a device
-  changed IP, the internet went down, your public IP changed, a risky port opened, a device looked
-  up a known-bad domain. Quiet hours, per-alert toggles, and a Recent events list.
-  Notifications go through [Shoutrrr](https://shoutrrr.nickfedor.com/services/overview/):
-  Discord, Telegram, Slack, email, Gotify, ntfy, Pushover, Matrix, webhooks and more.
-- **Internet health.** Latency and outage history, public IP, and on-demand or scheduled speed tests.
-- **Security check.** Scans devices for services that are risky to leave open (telnet, ADB, Redis,
-  Docker API, SMB...) and checks whether the router allows UPnP port forwarding, with plain advice.
-- **Per-device DNS.** Reads Pi-hole (v6+) or AdGuard Home query logs: top sites per device,
-  blocked lookups, and alerts against a threat list such as URLhaus.
-- **Integrations.** Home Assistant (MQTT discovery, one home/away sensor per device), Prometheus,
-  InfluxDB2, a REST API with Swagger docs, CSV export.
-- **Per device:** names, types, tags, online history and uptime, port scan, Wake-on-LAN.
+### Discovery &amp; Device Fingerprinting
 
-| Internet | Security | Device |
+- **Active LAN Scanning**: Discovers hosts via `arp-scan` across one or more interfaces (`IFACES`) or custom VLAN/`docker0` argument strings (`ARP_STRS` / `ARP_STRS_JOINED`), with support for custom `mac-vendor.txt` overrides (see [FAQ.md](FAQ.md)).
+- **DHCP Lease Fallback**: Optionally reads dnsmasq-format lease files (`DHCP_LEASES`, such as Pi-hole `/etc/pihole/dhcp.leases` or OpenWrt `/tmp/dhcp.leases`) to catch devices `arp-scan` missed and keep active leases marked online.
+- **Passive Protocol Identification**: Listens to **mDNS/Bonjour**, **UPnP (SSDP)**, and **DHCP** traffic to infer device model, OS, advertised services, and device type.
+- **Per-Device Controls**: Assign custom names, device types, and tags; inspect online history and uptime; run on-demand port scans; and send Wake-on-LAN magic packets.
+
+### Internet Health &amp; Security Audit
+
+- **Internet Availability &amp; Speed**: Tracks latency to `1.1.1.1` / `8.8.8.8` / `9.9.9.9`, records outage history, monitors public IP changes (`PUBLIC_IP_URL`), and runs scheduled or on-demand speed tests against Cloudflare-style `/__down` and `/__up` endpoints (`SPEED_URL`).
+- **Risky Service Detection**: Periodically or manually scans online devices for exposed services that are hazardous on a home LAN (such as FTP, Telnet, Windows RPC, NetBIOS/SMB, RTSP, unencrypted MQTT, unauthenticated Docker API `2375`, MySQL, RDP, PostgreSQL, Android ADB `5555`, VNC, Redis, Elasticsearch, Memcached, MongoDB, HTTP admin, and SSH) with severity levels and remediation advice.
+- **Router UPnP Check**: Inspects whether the router allows UPnP port forwarding and explains how to lock it down.
+
+### Per-Device DNS &amp; Threat Alerting
+
+- **Pi-hole &amp; AdGuard Home Integration**: Pulls query logs from Pi-hole (v6+) or AdGuard Home to display top queried domains and blocked lookups per device.
+- **Threat-List Matching**: Refreshes a daily hosts-format threat list (such as URLhaus) and fires alerts when any LAN host looks up a listed domain.
+- **Alert Rules &amp; Quiet Hours**: Trigger notifications for newly joined unknown devices, watched device offline/online transitions, known device IP changes, internet outages, public IP changes, new risky ports, and threat-list lookups — with per-alert toggles, `QUIET_FROM`/`QUIET_TO` quiet hours, and a **History → Recent events** log.
+- **Shoutrrr Delivery**: Routes notifications to Discord, Telegram, Slack, email, Gotify, ntfy, Pushover, Matrix, generic webhooks, and other [Shoutrrr services](https://shoutrrr.nickfedor.com/services/overview/).
+
+### Integrations, UI &amp; API
+
+- **Home Assistant**: Publishes each host as a `connectivity` binary sensor via [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery).
+- **Metrics &amp; Time-Series**: Exposes a Prometheus `/metrics` endpoint and exports measurements to InfluxDB2.
+- **Web UI &amp; API**: Mobile- and desktop-friendly SolidJS UI with [Bootswatch](https://bootswatch.com) themes (`THEME`) and `dark`/`light` mode (`COLOR`), CSV export, and a REST API documented via Swagger UI at `/swagger/index.html` (see [docs/API.md](docs/API.md)).
+
+### Screenshots
+
+| Internet Health | Security Audit | Host Details |
 |---|---|---|
-| ![Internet](assets/internet.jpg) | ![Security](assets/security.jpg) | ![Device](assets/host.jpg) |
+| ![Internet Health](assets/internet.jpg) | ![Security Audit](assets/security.jpg) | ![Host Details](assets/host.jpg) |
+| Latency, outages, public IP &amp; speed tests | Risky-port checks &amp; UPnP IGD audit | Per-host uptime, ports, WoL &amp; DNS logs |
 
-## Quick start
+---
 
-LanLookout needs **host networking**: ARP scans and mDNS/UPnP/DHCP listening only work on the host's network.
+## Quick Start
+
+> [!IMPORTANT]
+> **Host Networking Is Required**
+> LanLookout must run with `--network="host"` (or `network_mode: host` in Compose). Layer-2 `arp-scan` sweeps and passive mDNS/UPnP/DHCP listening only function on the host's network namespace; passive DHCP identification also requires UDP port `67` to be free.
+
+### Docker
 
 ```sh
 docker run --name lanlookout \
@@ -42,124 +119,178 @@ docker run --name lanlookout \
   ghcr.io/sarat03/lanlookout:latest
 ```
 
-Then open `http://<server-ip>:8840`. Set `IFACES` to the interface(s) to scan (`ip link show` lists them).
-A ready-to-edit [docker-compose.yml](docker-compose.yml) is included.
+Open `http://<server-ip>:8840` in your browser. Set `IFACES` to the interface(s) you want to scan (list available interfaces with `ip link show` or `netstat -i`). A ready-to-edit [`docker-compose.yml`](docker-compose.yml) is included in the repository.
+
+### Binary / Host Install
+
+Build the binary (`cd backend && go build -o lanlookout ./cmd/lanlookout`), install `arp-scan` and `tzdata`, and run with privileges for raw ARP/packet capture:
+
+```sh
+sudo ./lanlookout -d /path/to/data
+```
+
+Systemd (`backend/configs/lanlookout.service`) and OpenRC (`backend/configs/lanlookout`) service files are included for host deployments, and [`backend/.goreleaser.yaml`](backend/.goreleaser.yaml) defines `.deb`, `.rpm`, and `.apk` packaging targets.
+
+<details>
+<summary><strong>Configuration Reference (Environment Variables &amp; <code>config_v2.yaml</code>)</strong></summary>
+
+<br />
+
+Settings can be edited in the web UI (**Settings**), in `config_v2.yaml` inside the data directory (lowercase keys), or via environment variables. An empty environment variable disables that option.
+
+#### Basic
+
+| Variable | Description | Default |
+|---|---|---|
+| `TZ` | Timezone for timestamps and quiet hours | |
+| `HOST` | Listen address | `0.0.0.0` |
+| `PORT` | Web GUI and API port | `8840` |
+| `THEME` | Lowercase [Bootswatch](https://bootswatch.com) theme name | `cosmo` |
+| `COLOR` | Background mode: `light` or `dark` | `dark` |
+| `SHOUTRRR_URL` | [Shoutrrr](https://nicholas-fedor.github.io/shoutrrr/) notification URL | |
+
+#### Scanning &amp; Database
+
+| Variable | Description | Default |
+|---|---|---|
+| `IFACES` | Space-separated interface names to scan (see [docs/VLAN_ARP_SCAN.md](docs/VLAN_ARP_SCAN.md)) | |
+| `TIMEOUT` | Interval between scans in seconds | `120` |
+| `ARP_ARGS` | Extra `arp-scan` flags applied to every `IFACES` entry (e.g., `-r 1`) | |
+| `ARP_STRS` / `ARP_STRS_JOINED` | Custom `arp-scan` command strings for VLANs or bridges (see [docs/VLAN_ARP_SCAN.md](docs/VLAN_ARP_SCAN.md)) | |
+| `LOG_LEVEL` | `debug`, `info`, `warn`, or `error` | `info` |
+| `TRIM_HIST` | Prune host history older than N hours | `48` |
+| `DHCP_LEASES` | Path to a dnsmasq-format lease file (e.g., `/etc/pihole/dhcp.leases`, `/tmp/dhcp.leases`) | |
+| `USE_DB` | Database backend: `sqlite` or `postgres` | `sqlite` |
+| `PG_CONNECT` | PostgreSQL DSN (e.g., `postgres://user:pass@192.168.0.1:5432/dbname?sslmode=disable`) | |
+
+#### Alerts &amp; Monitoring
+
+| Variable | Description | Default |
+|---|---|---|
+| `ALERT_NEW` | Alert when an unknown device joins | `true` |
+| `ALERT_OFFLINE` | Alert when a watched device goes offline or returns | `true` |
+| `ALERT_IP` | Alert when a known device changes IP | `true` |
+| `OFFLINE_AFTER` | Missed scans before a watched device is marked offline | `2` |
+| `QUIET_FROM` / `QUIET_TO` | Suppress notifications between `HH:MM` server times (supports wrapping past midnight) | |
+| `IDENTIFY_ENABLE` | Enable passive mDNS/Bonjour, UPnP (SSDP), and DHCP identification | `true` |
+| `NET_CHECK_MIN` | Minutes between internet latency/outage checks (`0` = off) | `5` |
+| `PUBLIC_IP_URL` | Plain-text public IP endpoint for IP-change alerts (empty = off) | `https://api.ipify.org` |
+| `SPEED_HOURS` | Hours between scheduled speed tests (~25 MB down, ~10 MB up; `0` = manual only) | `0` |
+| `SPEED_URL` | Server exposing `/__down` and `/__up` speed-test endpoints | `https://speed.cloudflare.com` |
+| `SEC_SCAN_HOURS` | Hours between risky-port security scans (`0` = manual only) | `24` |
+| `ALERT_NET` / `ALERT_SEC` / `ALERT_DNS` | Alerts for internet outage / public IP change, new risky ports, and threat-list domains | `true` |
+
+#### Per-Device DNS Logs
+
+| Variable | Description | Default |
+|---|---|---|
+| `DNS_TYPE` | `pihole` (v6+) or `adguard` (empty = off) | |
+| `DNS_URL` | Base URL (e.g., `http://192.168.1.2` or `http://192.168.1.2:3000`) | |
+| `DNS_USER` | AdGuard Home username | |
+| `DNS_PASS` | Pi-hole app password or AdGuard Home password | |
+| `THREAT_LIST_URL` | Daily-refreshed hosts-format blocklist (e.g., `https://urlhaus.abuse.ch/downloads/hostfile/`) | |
+
+#### Integrations (InfluxDB2, Prometheus, Home Assistant MQTT)
+
+| Variable | Description | Default | Example |
+|---|---|---|---|
+| `INFLUX_ENABLE` | Export metrics to InfluxDB2 | `false` | `true` |
+| `INFLUX_SKIP_TLS` | Skip TLS verification for InfluxDB2 | `false` | `true` |
+| `INFLUX_ADDR` | InfluxDB2 server URL | | `https://192.168.2.3:8086/` |
+| `INFLUX_BUCKET` | InfluxDB2 bucket | | `test` |
+| `INFLUX_ORG` | InfluxDB2 organization | | `home` |
+| `INFLUX_TOKEN` | InfluxDB2 API token | | |
+| `PROMETHEUS_ENABLE` | Expose `/metrics` for Prometheus | `false` | `true` |
+| `MQTT_URL` | MQTT broker URL for Home Assistant discovery (empty = off) | | `tcp://192.168.1.10:1883` |
+| `MQTT_USER` | MQTT broker username | | |
+| `MQTT_PASS` | MQTT broker password | | |
+
+</details>
+
+---
+
+## Security &amp; Scope
 
 > [!WARNING]
-> LanLookout has **no login**. Run it only on a network you trust, or put it behind a reverse proxy
-> with authentication. Requests made by other websites in your browser are refused, and passwords
-> and tokens are hidden from the settings API, but anyone who can reach the port can use the app.
+> **No Built-In Authentication**
+> LanLookout has **no login screen**. Run it only on a trusted network, or place it behind a reverse proxy with authentication. Anyone who can reach port `8840` can view and modify hosts.
 
-### Run without Docker
+- **Cross-Site Browser Protection**: API routes enforce `sameSiteOnly` middleware checking `Sec-Fetch-Site` and `Origin` so third-party websites opened in your browser cannot mutate or delete hosts via cross-site requests, while CLI scripts, `curl`, and Home Assistant remain unaffected.
+- **Masked API Secrets**: `/api/config` masks sensitive credentials (`INFLUX_TOKEN`, `MQTT_PASS`, `DNS_PASS`, and userinfo secrets in `SHOUTRRR_URL` / `PG_CONNECT`) before returning configuration JSON to clients.
+- **What LanLookout Does Not Do**: LanLookout observes exclusively from inside your LAN. It is not a firewall, cannot block traffic, and cannot verify what is exposed from the WAN. Per-device DNS visibility depends on your Pi-hole or AdGuard Home logs, and passive identification is best-effort based on what devices announce.
 
-Build with Go 1.25+ (`cd backend && go build ./cmd/lanlookout`), install `arp-scan`, and run
-`sudo ./lanlookout -d /path/to/data`. Releases also ship `.deb`, `.rpm` and `.apk` packages with a service file.
+---
 
-## Config
+## Build from Source
 
-Settings can be changed in the web UI (Settings), in `config_v2.yaml` in the data directory (same
-names in lower case), or with environment variables. An empty environment variable means "off".
+### Prerequisites
 
-### Basic config
-| Variable  | Description | Default |
-| --------  | ----------- | ------- |
-| TZ | Set your timezone for correct time | |
-| HOST | Listen address | 0.0.0.0 |
-| PORT   | Port for web GUI | 8840 |
-| THEME | Any theme name from https://bootswatch.com in lower case | cosmo |
-| COLOR | Background color: light or dark | dark |
-| SHOUTRRR_URL | LanLookout uses [Shoutrrr](https://github.com/nicholas-fedor/shoutrrr) to send notifications. It is already integrated, just needs a correct URL. Examples for Discord, Email, Gotify, Matrix, Ntfy, Pushover, Slack, Telegram, Generic Webhook and etc are [here](https://nicholas-fedor.github.io/shoutrrr/) | |
+- **Go** `1.25+`
+- **Node.js** and **npm** (only needed if modifying `frontend/`)
+- Runtime tools on Linux: `arp-scan` and `tzdata`
 
-### Scan settings
-| Variable  | Description | Default |
-| --------  | ----------- | ------- |
-| IFACES | Interfaces to scan. Could be one or more, separated by space. See [docs/VLAN_ARP_SCAN.md](docs/VLAN_ARP_SCAN.md). | |
-| TIMEOUT | Time between scans (seconds) | 120 |
-| ARP_ARGS | Arguments for `arp-scan`. Enable `debug` log level to see resulting command. (Example: `-r 1`). See [docs/VLAN_ARP_SCAN.md](docs/VLAN_ARP_SCAN.md). | |
-| ARP_STRS ARP_STRS_JOINED | See [docs/VLAN_ARP_SCAN.md](docs/VLAN_ARP_SCAN.md). | |
-| LOG_LEVEL | Log level: `debug`, `info`, `warn` or `error` | info |
-| TRIM_HIST | Remove history after (hours) | 48 |
-| DHCP_LEASES | Optional path to a dnsmasq-format leases file (Pi-hole: `/etc/pihole/dhcp.leases`, OpenWrt: `/tmp/dhcp.leases`). Adds devices `arp-scan` missed; a device counts as online while its lease is active | |
-| USE_DB | Either `sqlite` or `postgres` | sqlite |
-| PG_CONNECT | Address to connect to PostgreSQL. (Example: `postgres://username:password@192.168.0.1:5432/dbname?sslmode=disable`). Full list of URL parameters [here](https://pkg.go.dev/github.com/lib/pq#hdr-Connection_String_Parameters) | |
+### Commands
 
-### InfluxDB2 config
-This config matches Grafana's config for InfluxDB data source
+```bash
+# 1. Rebuild and embed the SolidJS frontend (only needed after frontend/src changes)
+cd frontend
+npm install
+make all
 
-| Variable  | Description | Default | Example |
-| --------  | ----------- | ------- | ------- |
-| INFLUX_ENABLE | Enable export to InfluxDB2 | false | true |
-| INFLUX_SKIP_TLS | Skip TLS Verify | false | true |
-| INFLUX_ADDR | Address:port of InfluxDB2 server | | https://192.168.2.3:8086/ |
-| INFLUX_BUCKET | InfluxDB2 bucket | | test |
-| INFLUX_ORG | InfluxDB2 org | | home |
-| INFLUX_TOKEN | Secret token, generated by InfluxDB2 | | |
+# 2. Build and test the Go backend
+cd ../backend
+go build -o lanlookout ./cmd/lanlookout
+go test ./...
+```
 
-### Prometheus config
-This config configures the Prometheus data source
+Additional backend helpers in [`backend/Makefile`](backend/Makefile):
 
-| Variable  | Description | Default | Example |
-| --------  | ----------- | ------- | ------- |
-| PROMETHEUS_ENABLE | Enable the Prometheus `/metrics` endpoint | false | true |
+```bash
+make check   # go fmt ./... + golangci-lint / golint
+make swag    # regenerate Swagger docs in backend/docs/
+```
 
-### Home Assistant (MQTT)
-Every host is published as a `connectivity` binary sensor via [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery), updated after each scan. Empty URL = off.
+<details>
+<summary><strong>Project Structure</strong></summary>
 
-| Variable  | Description | Default | Example |
-| --------  | ----------- | ------- | ------- |
-| MQTT_URL | Broker URL | | tcp://192.168.1.10:1883 |
-| MQTT_USER | Broker username | | |
-| MQTT_PASS | Broker password | | |
+```text
+├── frontend/                           # SolidJS + Vite + TypeScript web UI
+│   ├── src/
+│   │   ├── components/                 # Host panels, config forms, event/history views
+│   │   ├── functions/                  # API client, sorting, filtering, CSV export
+│   │   └── pages/                      # Home, HostPage, Internet, Security, History, Config
+│   └── Makefile                        # Builds and copies bundle into backend/internal/web/public/assets/
+├── backend/
+│   ├── cmd/lanlookout/                 # Main entrypoint (-d config dir, -n node modules)
+│   ├── internal/
+│   │   ├── api/                        # Gin REST routes, same-site & secret-masking middleware
+│   │   ├── arp/                        # arp-scan runner and parser
+│   │   ├── conf/                       # Viper YAML/env config loader & writer
+│   │   ├── dnslog/                     # Pi-hole v6+ & AdGuard Home log poller + threat matching
+│   │   ├── gdb/                        # GORM SQLite / PostgreSQL persistence
+│   │   ├── identify/                   # Passive mDNS/Bonjour, UPnP (SSDP), and DHCP listeners
+│   │   ├── influx/                     # InfluxDB2 metric exporter
+│   │   ├── leases/                     # dnsmasq DHCP lease parser
+│   │   ├── netcheck/                   # Latency, outage detection, public IP, speed test
+│   │   ├── notify/                     # Shoutrrr notification dispatcher
+│   │   ├── portscan/                   # On-demand TCP port scanner
+│   │   ├── prometheus/                 # Prometheus /metrics exporter
+│   │   ├── routines/                   # Periodic scan & history-trim loops
+│   │   ├── secscan/                    # Risky-port and router UPnP security scanner
+│   │   └── web/                        # Embedded SolidJS assets & Gin server
+│   ├── configs/                        # systemd unit, OpenRC script, and install scripts
+│   ├── docs/                           # Generated Swagger specs
+│   └── .goreleaser.yaml                # GoReleaser linux binary + deb/rpm/apk definitions
+├── docs/                               # API.md and VLAN_ARP_SCAN.md
+├── Dockerfile                          # Multi-arch static Go + Alpine (arp-scan, tzdata) build
+└── docker-compose.yml                  # Ready-to-edit host-network Compose file
+```
 
-### Alerts
-Sent through `SHOUTRRR_URL`. Every alert is also listed under History → Recent events.
+</details>
 
-| Variable  | Description | Default |
-| --------  | ----------- | ------- |
-| ALERT_NEW | New device found (not marked known) | true |
-| ALERT_OFFLINE | Watched device offline or back online. Turn on "Watch this device" on the host page | true |
-| ALERT_IP | Known device changed IP | true |
-| OFFLINE_AFTER | Missed scans before a watched device counts as offline | 2 |
-| QUIET_FROM QUIET_TO | No notifications between these times, `HH:MM` server time (may wrap past midnight) | |
+---
 
-### Monitoring
-| Variable  | Description | Default |
-| --------  | ----------- | ------- |
-| IDENTIFY_ENABLE | Detect model, OS and type from mDNS/Bonjour, UPnP (SSDP) and DHCP requests. Needs host networking; DHCP needs UDP port 67 free | true |
-| NET_CHECK_MIN | Minutes between internet checks (latency to 1.1.1.1 / 8.8.8.8 / 9.9.9.9, outage detection). 0 = off | 5 |
-| PUBLIC_IP_URL | URL returning your public IP as text, for IP-change alerts. Empty = off | https://api.ipify.org |
-| SPEED_HOURS | Hours between speed tests (~25 MB down, ~10 MB up). 0 = manual only | 0 |
-| SPEED_URL | Server with Cloudflare-style `/__down` and `/__up` endpoints | https://speed.cloudflare.com |
-| SEC_SCAN_HOURS | Hours between security scans of risky ports. 0 = manual only | 24 |
-| ALERT_NET ALERT_SEC ALERT_DNS | Alerts for internet outage / public IP change, new risky port, threat-list domain | true |
+## Credits &amp; License
 
-### DNS logs (Pi-hole / AdGuard Home)
-Shows which sites each device looks up, and alerts when one looks up a domain on a threat list.
-
-| Variable  | Description | Default |
-| --------  | ----------- | ------- |
-| DNS_TYPE | `pihole` (v6+) or `adguard`. Empty = off | |
-| DNS_URL | e.g. `http://192.168.1.2` or `http://192.168.1.2:3000` | |
-| DNS_USER | AdGuard Home username | |
-| DNS_PASS | Pi-hole app password or AdGuard Home password | |
-| THREAT_LIST_URL | Hosts-format list of bad domains, refreshed daily, e.g. `https://urlhaus.abuse.ch/downloads/hostfile/` | |
-
-### Security
-The API has no login: run it only on a network you trust, or behind a reverse proxy with authentication. Requests a browser makes from another website are refused, so a page you visit can't change or delete hosts. `/api/config` hides passwords and tokens.
-
-
-## API
-
-Swagger docs are served at `/swagger/index.html`. See [docs/API.md](docs/API.md) and
-[docs/VLAN_ARP_SCAN.md](docs/VLAN_ARP_SCAN.md) for VLAN and custom `arp-scan` setups, and the [FAQ](FAQ.md).
-
-## What it doesn't do
-
-LanLookout watches from inside your network. It isn't a firewall: it can't block traffic, and it
-can't see what's exposed to the internet. The DNS view is only as complete as your Pi-hole or
-AdGuard Home logs. Device identification is a best guess from what devices announce.
-
-## Credits
-
-The idea comes from [WatchYourLAN](https://github.com/aceberg/WatchYourLAN). LanLookout is released
-under the [MIT licence](LICENSE).
+- Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) (automatically uses `/data/WatchYourLAN` if `/data/lanlookout` does not exist yet).
+- Licensed under the **MIT License** — see [LICENSE](LICENSE).
