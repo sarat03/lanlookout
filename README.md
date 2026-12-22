@@ -172,6 +172,7 @@ Settings can be edited in the web UI (**Settings**), in `config_v2.yaml` inside 
 | `TZ` | Timezone for timestamps and quiet hours | |
 | `HOST` | Listen address | `0.0.0.0` |
 | `PORT` | Web GUI and API port | `8840` |
+| `ALLOWED_HOSTS` | Public domain names you open the UI with directly on its port, comma-separated (e.g., `nas.example.com`). Not needed for IP addresses, plain names, `.local`/`.lan`-style names, or a reverse proxy on another port | |
 | `THEME` | Lowercase [Bootswatch](https://bootswatch.com) theme name | `cosmo` |
 | `COLOR` | Background mode: `light` or `dark` | `dark` |
 | `SHOUTRRR_URL` | [Shoutrrr](https://nicholas-fedor.github.io/shoutrrr/) notification URL | |
@@ -242,7 +243,7 @@ Settings can be edited in the web UI (**Settings**), in `config_v2.yaml` inside 
 > **No Built-In Authentication**
 > LanLookout has **no login screen**. Run it only on a trusted network, or place it behind a reverse proxy with authentication. Anyone who can reach port `8840` can view and modify hosts.
 
-- **Cross-Site Browser Protection**: API routes enforce `sameSiteOnly` middleware checking `Sec-Fetch-Site` and `Origin` so third-party websites opened in your browser cannot mutate or delete hosts via cross-site requests, while CLI scripts, `curl`, and Home Assistant remain unaffected.
+- **Cross-Site Browser Protection**: The API refuses requests that other websites, or other apps on the same machine, make through your browser, and refuses unknown public domain names on its own port (`ALLOWED_HOSTS`) to stop DNS rebinding. CLI scripts, `curl`, and Home Assistant remain unaffected.
 - **Masked API Secrets**: `/api/config` masks sensitive credentials (`INFLUX_TOKEN`, `MQTT_PASS`, `DNS_PASS`, and userinfo secrets in `SHOUTRRR_URL` / `PG_CONNECT`) before returning configuration JSON to clients.
 - **What LanLookout Does Not Do**: LanLookout observes exclusively from inside your LAN. It is not a firewall, cannot block traffic, and cannot verify what is exposed from the WAN. Per-device DNS visibility depends on your Pi-hole or AdGuard Home logs, and passive identification is best-effort based on what devices announce.
 

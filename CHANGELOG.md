@@ -1,6 +1,18 @@
 # Change Log
 All notable changes to this project are documented in this file.
 
+## [v0.1.9] - 2026-12-22
+### Security
+- Other websites could change or delete devices when LanLookout was opened over plain `http://` on a LAN address, where browsers don't send `Sec-Fetch-Site`. Such requests are now refused, also from other apps on the same machine. Scripts, curl and Home Assistant are not affected; a browser bookmark to an API address that changes something (e.g. `/api/wol/...`) no longer works over `http://`
+- DNS rebinding: opening the UI on its own port with a public domain name now needs that name in the new `ALLOWED_HOSTS` setting. IP addresses, plain names, `.local`, `.lan` and similar work as before, and so does a reverse proxy on another port
+- A saved DNS, MQTT or InfluxDB password is no longer sent to a new server when only the address is changed. Enter it again
+### Fixed
+- A failed `arp-scan` no longer marks every device offline and sends alerts. Devices on that interface keep their last state and the UI shows a warning
+- An arp string without `-x` crashed the app on every start
+- Switching to an empty PostgreSQL database in Settings works without a restart
+### Added
+- CI runs the tests and checks the committed web assets on every PR and before every image build
+
 ## [v0.1.8] - 2026-10-16
 ### Changed
 - Home on phones: the four summary tiles sit in a 2×2 grid instead of one per row

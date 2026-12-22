@@ -2,22 +2,24 @@ package models
 
 // Conf - app config
 type Conf struct {
-	Host     string
-	Port     string
-	Theme    string
-	Color    string
-	DirPath  string
-	ConfPath string
-	DBPath   string
-	NodePath string
-	LogLevel string
-	Ifaces   string
-	ArpArgs  string
-	ArpStrs  []string
-	Timeout  int
-	TrimHist int
-	ShoutURL string
-	Version  string
+	Host string
+	Port string
+	// Public DNS names the UI may be opened with, comma separated
+	AllowedHosts string
+	Theme        string
+	Color        string
+	DirPath      string
+	ConfPath     string
+	DBPath       string
+	NodePath     string
+	LogLevel     string
+	Ifaces       string
+	ArpArgs      string
+	ArpStrs      []string
+	Timeout      int
+	TrimHist     int
+	ShoutURL     string
+	Version      string
 	// Extra discovery: dnsmasq / Pi-hole leases file
 	DHCPLeases string
 	// Home Assistant over MQTT

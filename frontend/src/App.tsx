@@ -1,7 +1,8 @@
-import { lazy, onMount } from 'solid-js';
+import { lazy, onMount, Show } from 'solid-js';
 import { Router, Route } from "@solidjs/router";
 import './App.css';
 import { runAtStart } from './functions/atstart';
+import { scanError } from './functions/exports';
 
 import Body from './pages/Body';
 import Header from './components/Header';
@@ -21,7 +22,12 @@ function App() {
 
   return (
     <div class="wy-app">
-      <Router root={(props) => <><Header></Header><main class="wy-main">{props.children}</main></>}>
+      <Router root={(props) => <><Header></Header><main class="wy-main">
+        <Show when={scanError()}>
+          <div class="wy-alert" role="alert">Last scan failed, so some devices may be out of date. {scanError()}</div>
+        </Show>
+        {props.children}
+      </main></>}>
           <Route path="/" component={Home}/>
           <Route path="/hosts" component={Body}/>
           <Route path="/config" component={Config}/>

@@ -1,4 +1,4 @@
-import { apiGetConfig } from "./api";
+import { apiGetConfig, call } from "./api";
 import { appConfig, setAppConfig } from "./exports";
 
 // Settings forms post here instead of reloading the page. Submit events bubble,
@@ -14,10 +14,20 @@ export async function saveInPlace(e: SubmitEvent) {
   const show = (t: string) => { if (btn) btn.textContent = t; };
 
   const old = appConfig();
+  form.querySelector(".wy-alert")?.remove();
   show("Saving…");
   try {
     // The handlers answer with a redirect meant for plain form posts; don't follow it.
-    const res = await fetch(form.action, { method: "POST", body: new FormData(form), redirect: "manual" });
+    const res = await call(form.action, { method: "POST", body: new FormData(form), redirect: "manual" });
+    if (res.status === 400) { // refused, and the server says why
+      const p = document.createElement("p");
+      p.className = "wy-alert";
+      p.setAttribute("role", "alert");
+      p.textContent = await res.text();
+      form.append(p);
+      show(label);
+      return;
+    }
     if (!res.ok && res.type !== "opaqueredirect") throw new Error(res.statusText);
     const cfg = await apiGetConfig();
     // Theme and colour are applied once at page load.

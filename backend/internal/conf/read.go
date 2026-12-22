@@ -13,6 +13,7 @@ func read(path string) (config models.Conf) {
 
 	viper.SetDefault("HOST", "0.0.0.0")
 	viper.SetDefault("PORT", "8840")
+	viper.SetDefault("ALLOWED_HOSTS", "")
 	viper.SetDefault("THEME", "cosmo")
 	viper.SetDefault("COLOR", "dark")
 	viper.SetDefault("NODEPATH", "")
@@ -69,6 +70,7 @@ func read(path string) (config models.Conf) {
 
 	config.Host = viper.Get("HOST").(string)
 	config.Port = viper.Get("PORT").(string)
+	config.AllowedHosts = viper.GetString("ALLOWED_HOSTS")
 	config.Theme = viper.Get("THEME").(string)
 	config.Color = viper.Get("COLOR").(string)
 	config.NodePath = viper.Get("NODEPATH").(string)

@@ -594,7 +594,7 @@ const docTemplate = `{
         },
         "/scan_status": {
             "get": {
-                "description": "When the last scan finished. Poll after /rescan to know when results are in",
+                "description": "When the last scan finished (poll after /rescan to know when results are in), and what it could not scan",
                 "produces": [
                     "application/json"
                 ],

@@ -170,6 +170,9 @@ export const [ifaces, setIfaces] = createSignal<string[]>([]);
 
 export const [appConfig, setAppConfig] = createSignal<Conf>(emptyConf);
 
+// What the last scan couldn't check, "" = all good
+export const [scanError, setScanError] = createSignal("");
+
 export const [editNames, setEditNames] = createSignal(false);
 
 export const [show, setShow] = createSignal<number>(200);

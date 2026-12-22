@@ -1,4 +1,4 @@
-import { apiGetAllHosts } from "./api";
+import { apiGetAllHosts, apiScanStatus } from "./api";
 import { allHosts, setAllHosts, setBkpHosts, setIfaces } from "./exports";
 import { filterAtStart, filterFunc } from "./filter";
 import { sortAtStart } from "./sort";
@@ -13,6 +13,7 @@ export function runAtStart() {
 }
 
 export async function getHosts() {
+  apiScanStatus(); // sets scanError
   const hosts = await apiGetAllHosts();
 
   if (hosts !== null && hosts.length > 0) {

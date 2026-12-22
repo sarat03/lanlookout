@@ -106,7 +106,7 @@ func getStatus(c *gin.Context) {
 
 // scanStatus godoc
 // @Summary      Last scan time
-// @Description  When the last scan finished. Poll after /rescan to know when results are in
+// @Description  When the last scan finished (poll after /rescan to know when results are in), and what it could not scan
 // @Tags         system
 // @Produce      json
 // @Success      200  {object}  map[string]string
@@ -116,7 +116,7 @@ func scanStatus(c *gin.Context) {
 	if t := routines.LastScan(); !t.IsZero() {
 		last = t.Format("2006-01-02 15:04:05.000")
 	}
-	c.IndentedJSON(http.StatusOK, gin.H{"LastScan": last})
+	c.IndentedJSON(http.StatusOK, gin.H{"LastScan": last, "Error": routines.ScanError()})
 }
 
 // getEvents godoc

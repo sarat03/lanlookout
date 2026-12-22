@@ -21,10 +21,9 @@ import (
 var db *gorm.DB
 var gormConf *gorm.Config
 
-// Start working with DB
+// Start - connect to the configured DB and create or update its tables.
+// Also called when the DB is changed in Settings: a new one starts empty.
 func Start() {
-	var tab *gorm.DB
-	var err error
 
 	newLogger := logger.New(
 		log.New(os.Stdout, "\r\n", log.LstdFlags),
@@ -43,9 +42,15 @@ func Start() {
 		},
 	}
 
-	Connect()
+	newDB := connect()
+	migrate(newDB) // before the swap, so nobody queries missing tables
+	db = newDB
+}
 
-	// Migrate the schema
+func migrate(db *gorm.DB) {
+	var tab *gorm.DB
+	var err error
+
 	tab = db.Table("now")
 	err = tab.AutoMigrate(&models.Host{})
 	check.IfError(err)
@@ -71,8 +76,8 @@ func Start() {
 	check.IfError(err)
 }
 
-// Connect - choose DB and connect
-func Connect() {
+// connect - choose DB and connect
+func connect() (db *gorm.DB) {
 	var err error
 	var pgFail bool
 
@@ -99,4 +104,5 @@ func Connect() {
 			db.Exec("PRAGMA busy_timeout = 5000;")
 		}
 	}
+	return db
 }

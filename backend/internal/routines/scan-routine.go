@@ -1,6 +1,8 @@
 package routines
 
 import (
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,7 +22,7 @@ import (
 func startScan(quit chan bool) {
 
 	for {
-		foundHosts := arp.Scan(conf.AppConfig.Ifaces, conf.AppConfig.ArpArgs, conf.AppConfig.ArpStrs)
+		foundHosts, failed := arp.Scan(conf.AppConfig.Ifaces, conf.AppConfig.ArpArgs, conf.AppConfig.ArpStrs)
 
 		// Make map of found hosts
 		foundHostsMap := make(map[string]models.Host)
@@ -30,7 +32,11 @@ func startScan(quit chan bool) {
 
 		// Leases only add hosts arp-scan missed; arp data wins.
 		if conf.AppConfig.DHCPLeases != "" {
-			for _, lHost := range leases.Read(conf.AppConfig.DHCPLeases) {
+			lHosts, err := leases.Read(conf.AppConfig.DHCPLeases)
+			if err != nil {
+				failed[leases.Iface] = err
+			}
+			for _, lHost := range lHosts {
 				if _, ok := foundHostsMap[lHost.Mac]; !ok {
 					foundHostsMap[lHost.Mac] = lHost
 				}
@@ -42,7 +48,7 @@ func startScan(quit chan bool) {
 			return
 		default:
 		}
-		compareHosts(foundHostsMap)
+		compareHosts(foundHostsMap, failed)
 
 		select {
 		case <-quit:
@@ -68,6 +74,25 @@ func LastScan() time.Time {
 	return lastScan
 }
 
+// scanErr - what the last scan couldn't check, "" = all good
+var scanErr string
+
+// ScanError - why some devices may be out of date, for the warning in the UI
+func ScanError() string {
+	compareMu.Lock()
+	defer compareMu.Unlock()
+	return scanErr
+}
+
+func joinErrors(failed map[string]error) string {
+	list := make([]string, 0, len(failed))
+	for iface, err := range failed {
+		list = append(list, iface+": "+err.Error())
+	}
+	slices.Sort(list)
+	return strings.Join(list, "; ")
+}
+
 // misses - consecutive missed scans per MAC.
 // ponytail: in memory, so a restart can repeat one offline alert.
 var misses = map[string]int{}
@@ -75,7 +100,9 @@ var misses = map[string]int{}
 // compareMu - a rescan can start while the old scan goroutine is still comparing.
 var compareMu sync.Mutex
 
-func compareHosts(foundHostsMap map[string]models.Host) {
+// compareHosts - failed: interfaces that couldn't be scanned. Their missing hosts keep
+// the last known state, a broken scan is not "everyone left".
+func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error) {
 
 	compareMu.Lock()
 	defer compareMu.Unlock()
@@ -88,6 +115,9 @@ func compareHosts(foundHostsMap map[string]models.Host) {
 	for _, aHost := range allHosts {
 
 		fHost, exists := foundHostsMap[aHost.Mac]
+		if _, unknown := failed[aHost.Iface]; !exists && unknown {
+			continue
+		}
 		oldIP := aHost.IP
 		hadName, hadType := aHost.Name != "", aHost.Type != ""
 		if exists {
@@ -159,4 +189,5 @@ func compareHosts(foundHostsMap map[string]models.Host) {
 	}
 
 	lastScan = time.Now()
+	scanErr = joinErrors(failed)
 }
