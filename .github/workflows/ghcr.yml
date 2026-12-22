@@ -14,8 +14,15 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
   build:
+    needs: test
     runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.ver.outputs.new }}
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -87,3 +94,10 @@ jobs:
           gh pr create --repo ${{ github.repository_owner }}/umbrel-apps --base main --head "lanlookout-${new}" \
             --title "Update LanLookout to ${new}" \
             --body "Pins \`${IMAGE}\` (built from ${{ github.repository }}@${SHA}). Edit releaseNotes before merging if you want."
+
+  binaries:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.new == 'true'
+    uses: ./.github/workflows/binary-release.yml
+    with:
+      tag: v${{ needs.build.outputs.version }}

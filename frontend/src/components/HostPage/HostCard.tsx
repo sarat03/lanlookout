@@ -1,12 +1,10 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
-import { apiEditHost, apiHostMeta } from "../../functions/api";
+import { apiHostMeta } from "../../functions/api";
 import { bkpHosts, hostTypes, SHARED, tagList } from "../../functions/exports";
 
 import { debounce } from "@solid-primitives/scheduled";
 
 function HostCard(_props: any) {
-
-  let name:string = "";
 
   // Choices come from what other devices already use.
   const owners = () => [...new Set([...bkpHosts().map(h => h.Owner), owner()].filter(o => o && o !== SHARED))].sort();
@@ -41,23 +39,14 @@ function HostCard(_props: any) {
   };
 
   const debouncedApi = debounce(async (val: string) => {
-      await apiEditHost(_props.host.ID, val, "");
+      await apiHostMeta(_props.host.ID, { name: val });
     }, 300);
 
   const handleInput = async (n: string) => {
 
-    name = n;
     debouncedApi(n);
   };
 
-  const handleToggle = async () => {
-
-    if (name == "") {
-      name = _props.host.Name;
-    }
-
-    await apiEditHost(_props.host.ID, name, 'toggle');
-  };
 
   return (
     <section class="wy-card" aria-label="Details">
@@ -103,6 +92,7 @@ function HostCard(_props: any) {
         <dt>IP address</dt>
         <dd class="wy-mono"><a class="wy-link" href={"http://" + _props.host.IP} target="_blank">{_props.host.IP}</a></dd>
         <dt>MAC address</dt><dd class="wy-mono">{_props.host.Mac}</dd>
+        <dt>Announced name</dt><dd>{_props.host.Hostname || "—"}</dd>
         <dt>DNS name</dt><dd class="wy-mono">{_props.host.DNS || "—"}</dd>
         <dt>Vendor</dt><dd>{_props.host.Hw || "Unknown"}</dd>
         <dt>Model</dt><dd>{_props.host.Model || "—"}</dd>
@@ -119,7 +109,7 @@ function HostCard(_props: any) {
           <div class="wy-muted" style={{ "font-size": "13px" }}>Unknown devices trigger a notification</div>
         </div>
         <input type="checkbox" role="switch" class="wy-switch" aria-label="Known device"
-          checked={_props.host.Known == 1} onChange={handleToggle}/>
+          checked={_props.host.Known == 1} onChange={e => apiHostMeta(_props.host.ID, { known: e.currentTarget.checked ? 1 : 0 })}/>
       </div>
       <div class="wy-actions">
         <div style={{ "flex-grow": 1 }}>

@@ -119,3 +119,22 @@ func TestAdGuardPaging(t *testing.T) {
 		t.Error("bad password should error")
 	}
 }
+
+func TestBadThreatDownloadKeepsOldList(t *testing.T) {
+	setup(t)
+	for _, code := range []int{503, 200} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(code)
+			if code != 200 {
+				w.Write([]byte("sorry try.later please"))
+			}
+		}))
+		if loadThreats(srv.URL) == nil {
+			t.Errorf("%d: accepted", code)
+		}
+		srv.Close()
+		if !IsThreat("evil.example") {
+			t.Fatalf("%d: old list is gone", code)
+		}
+	}
+}

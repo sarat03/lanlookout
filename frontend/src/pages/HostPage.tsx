@@ -1,9 +1,10 @@
 import { useParams } from "@solidjs/router";
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, Show, createEffect, on } from "solid-js";
 
 import { apiDelHost, apiGetHost, apiWOL } from "../functions/api";
 
 import HostCard from "../components/HostPage/HostCard";
+import LinkCard from "../components/HostPage/LinkCard";
 import Ping from "../components/HostPage/Ping";
 import HistCard from "../components/HostPage/HistCard";
 import DNSCard from "../components/HostPage/DNSCard";
@@ -16,12 +17,18 @@ function HostPage() {
   const [woke, setWoke] = createSignal(false);
   const [confirm, setConfirm] = createSignal(false);
 
-  onMount(async () => {
-    const params = useParams();
-    const host = await apiGetHost(params.id);
+  const [missing, setMissing] = createSignal(false);
 
-    setCurrentHost(host);
-  });
+  const params = useParams();
+  const load = async () => {
+    try {
+      setCurrentHost(await apiGetHost(params.id!));
+      setMissing(false);
+    } catch {
+      setMissing(true);
+    }
+  };
+  createEffect(on(() => params.id, load)); // linking moves to the other device's page
 
   const st = () => hostStatus(currentHost());
   const title = () => currentHost().Name || currentHost().IP || "Host";
@@ -34,7 +41,7 @@ function HostPage() {
 
   const handleDel = async () => {
     await apiDelHost(currentHost().ID);
-    window.location.href = '/';
+    window.location.href = '/hosts/';
   };
 
   return (
@@ -43,6 +50,7 @@ function HostPage() {
       <i class="bi bi-chevron-left" aria-hidden="true"></i>All hosts
     </a>
 
+    <Show when={!missing()} fallback={<div class="wy-card">This device could not be loaded. It may have been deleted, or linked to another one.</div>}>
     <header class="wy-head">
       <div style={{ display: "flex", "align-items": "center", gap: "14px" }}>
         <span class={"wy-dot " + st().cls} style={{ width: "16px", height: "16px" }}></span>
@@ -72,13 +80,17 @@ function HostPage() {
     </Show>
 
     <div class="wy-cols">
-      <HostCard host={currentHost()}></HostCard>
+      <div style={{ display: "flex", "flex-direction": "column", gap: "20px", "min-width": 0 }}>
+        <HostCard host={currentHost()}></HostCard>
+        <LinkCard host={currentHost()} onChange={load}></LinkCard>
+      </div>
       <div class="wide" style={{ display: "flex", "flex-direction": "column", gap: "20px", "min-width": 0 }}>
         <Ping IP={currentHost().IP}></Ping>
         <HistCard mac={currentHost().Mac}></HistCard>
         <DNSCard ip={currentHost().IP}></DNSCard>
       </div>
     </div>
+    </Show>
     </>
   )
 }

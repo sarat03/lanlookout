@@ -1,7 +1,9 @@
 package arp
 
 import (
+	"errors"
 	"log/slog"
+	"net"
 	"os/exec"
 	"strings"
 	"time"
@@ -12,7 +14,7 @@ import (
 
 var arpArgs string
 
-func scanIface(iface string) string {
+func scanIface(iface string) (string, error) {
 	var cmd *exec.Cmd
 
 	if arpArgs != "" {
@@ -20,56 +22,66 @@ func scanIface(iface string) string {
 	} else {
 		cmd = exec.Command("arp-scan", "-glNx", "-I", iface)
 	}
-	out, err := cmd.Output()
-	slog.Debug(cmd.String())
-
-	if check.IfError(err) {
-		return string("")
-	}
-	return string(out)
+	return run(cmd)
 }
 
-func scanStr(str string) string {
+func scanStr(str string) (string, error) {
+	return run(exec.Command("arp-scan", strings.Split(str, " ")...))
+}
 
-	args := strings.Split(str, " ")
-	cmd := exec.Command("arp-scan", args...)
+func run(cmd *exec.Cmd) (string, error) {
 
 	out, err := cmd.Output()
 	slog.Debug(cmd.String())
 
-	if check.IfError(err) {
-		return string("")
+	// "exit status 1" says nothing; the reason is on stderr
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && len(exit.Stderr) > 0 {
+		err = errors.New("arp-scan: " + strings.TrimSpace(string(exit.Stderr)))
 	}
-	return string(out)
+	check.IfError(err)
+
+	return string(out), err
 }
 
+// parseOutput - "ip<TAB>mac<TAB>vendor" lines. Anything else is skipped: without -x
+// arp-scan also prints a header and a summary.
 func parseOutput(text, iface string) []models.Host {
 	var foundHosts = []models.Host{}
 
 	p := strings.Split(text, "\n")
 
 	for _, host := range p {
-		if host != "" {
-			var oneHost models.Host
-			p := strings.Split(host, "	")
-			oneHost.Iface = iface
-			oneHost.IP = p[0]
-			oneHost.Mac = p[1]
-			oneHost.Hw = p[2]
-			oneHost.Date = time.Now().Format("2006-01-02 15:04:05")
-			oneHost.Now = 1
-			foundHosts = append(foundHosts, oneHost)
+		p := strings.Split(host, "\t")
+		if len(p) < 2 || net.ParseIP(p[0]) == nil {
+			continue
 		}
+		if _, err := net.ParseMAC(p[1]); err != nil {
+			continue
+		}
+
+		var oneHost models.Host
+		oneHost.Iface = iface
+		oneHost.IP = p[0]
+		oneHost.Mac = p[1]
+		if len(p) > 2 { // no vendor with -q
+			oneHost.Hw = p[2]
+		}
+		oneHost.Date = time.Now().Format("2006-01-02 15:04:05")
+		oneHost.Now = 1
+		foundHosts = append(foundHosts, oneHost)
 	}
 
 	return foundHosts
 }
 
-// Scan all interfaces
-func Scan(ifaces, args string, strs []string) []models.Host {
+// Scan all interfaces. failed holds the error of every interface that couldn't be
+// scanned: nothing is known about its hosts, so they must not be marked offline.
+func Scan(ifaces, args string, strs []string) (foundHosts []models.Host, failed map[string]error) {
 	var text string
+	var err error
 	var p []string
-	var foundHosts = []models.Host{}
+	failed = map[string]error{}
 	arpArgs = args
 
 	if ifaces != "" {
@@ -78,7 +90,10 @@ func Scan(ifaces, args string, strs []string) []models.Host {
 
 		for _, iface := range p {
 			slog.Debug("Scanning interface " + iface)
-			text = scanIface(iface)
+			text, err = scanIface(iface)
+			if err != nil {
+				failed[iface] = err
+			}
 			slog.Debug("Found IPs: \n" + text)
 
 			foundHosts = append(foundHosts, parseOutput(text, iface)...)
@@ -87,12 +102,16 @@ func Scan(ifaces, args string, strs []string) []models.Host {
 
 	for _, s := range strs {
 		slog.Debug("Scanning string " + s)
-		text = scanStr(s)
+		text, err = scanStr(s)
 		slog.Debug("Found IPs: \n" + text)
 		p = strings.Split(s, " ")
+		iface := p[len(p)-1]
+		if err != nil {
+			failed[iface] = err
+		}
 
-		foundHosts = append(foundHosts, parseOutput(text, p[len(p)-1])...)
+		foundHosts = append(foundHosts, parseOutput(text, iface)...)
 	}
 
-	return foundHosts
+	return foundHosts, failed
 }

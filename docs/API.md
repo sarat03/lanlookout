@@ -62,3 +62,23 @@ Send test notification.
 GET /api/status/*iface
 ```
 Show status (Total number of hosts, online/offline, known/unknown). The `iface` parameter is optional and shows status for one interface only. For all interfaces just call `/api/status/`.
+
+```http
+GET /api/links
+```
+Returns devices with a private MAC address that look like an older device under a new address, with the reasons.
+
+```http
+GET /api/host/link/:id/:into
+```
+Links two hosts: host `into` keeps its name, owner, tags and history and gets the address of host `id`, which is removed.
+
+```http
+GET /api/host/unlink/:id/:mac
+```
+Makes one address of a linked host its own host again.
+
+```http
+GET /api/host/nolink/:id/:into
+```
+Dismisses a suggested link.

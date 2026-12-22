@@ -39,13 +39,17 @@ func saveSettingsHandler(c *gin.Context) {
 	if useDB != conf.AppConfig.UseDB || pgConnect != conf.AppConfig.PGConnect {
 		conf.AppConfig.UseDB = c.PostForm("usedb")
 		conf.AppConfig.PGConnect = pgConnect
-		gdb.Connect()
+		gdb.Start()
 	}
 
 	timeout := c.PostForm("timeout")
 	trimHist := c.PostForm("trim")
-	conf.AppConfig.Timeout, _ = strconv.Atoi(timeout)
-	conf.AppConfig.TrimHist, _ = strconv.Atoi(trimHist)
+	if n, err := strconv.Atoi(timeout); err == nil && n > 0 {
+		conf.AppConfig.Timeout = n
+	}
+	if n, err := strconv.Atoi(trimHist); err == nil && n >= 0 { // 0 = keep everything
+		conf.AppConfig.TrimHist = n
+	}
 
 	arpStrs := c.PostFormArray("arpstrs")
 	conf.AppConfig.ArpStrs = []string{}
@@ -64,6 +68,10 @@ func saveSettingsHandler(c *gin.Context) {
 
 func saveInfluxHandler(c *gin.Context) {
 
+	if secretRedirected(c.PostForm("token"), conf.AppConfig.InfluxToken, c.PostForm("addr"), conf.AppConfig.InfluxAddr) {
+		c.String(http.StatusBadRequest, retypeSecret)
+		return
+	}
 	conf.AppConfig.InfluxAddr = c.PostForm("addr")
 	conf.AppConfig.InfluxToken = keep(c.PostForm("token"), conf.AppConfig.InfluxToken, maskAll)
 	conf.AppConfig.InfluxOrg = c.PostForm("org")
@@ -91,6 +99,10 @@ func savePrometheusHandler(c *gin.Context) {
 
 func saveMqttHandler(c *gin.Context) {
 
+	if secretRedirected(c.PostForm("pass"), conf.AppConfig.MqttPass, c.PostForm("url"), conf.AppConfig.MqttURL) {
+		c.String(http.StatusBadRequest, retypeSecret)
+		return
+	}
 	conf.AppConfig.MqttURL = c.PostForm("url")
 	conf.AppConfig.MqttUser = c.PostForm("user")
 	conf.AppConfig.MqttPass = keep(c.PostForm("pass"), conf.AppConfig.MqttPass, maskAll)
@@ -137,6 +149,10 @@ func saveMonitorHandler(c *gin.Context) {
 
 func saveDNSHandler(c *gin.Context) {
 
+	if secretRedirected(c.PostForm("pass"), conf.AppConfig.DNSPass, c.PostForm("url"), conf.AppConfig.DNSURL) {
+		c.String(http.StatusBadRequest, retypeSecret)
+		return
+	}
 	conf.AppConfig.DNSType = c.PostForm("type")
 	conf.AppConfig.DNSURL = c.PostForm("url")
 	conf.AppConfig.DNSUser = c.PostForm("user")

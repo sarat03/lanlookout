@@ -19,4 +19,4 @@ lint:
 check: fmt lint
 
 swag:
-	swag init -g main.go --dir cmd/lanlookout,internal/api,internal/models
+	swag init -g main.go --dir cmd/lanlookout,internal/api,internal/models,internal/routines,internal/netcheck,internal/secscan

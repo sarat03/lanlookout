@@ -13,6 +13,7 @@ func Start(dirPath, nodePath string) {
 
 	confPath := dirPath + "/config_v2.yaml"
 	check.Path(confPath)
+	private(confPath)
 
 	AppConfig = read(confPath)
 

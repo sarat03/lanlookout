@@ -2,6 +2,7 @@ package api
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 
@@ -10,6 +11,8 @@ import (
 	"github.com/sarat03/lanlookout/internal/check"
 	"github.com/sarat03/lanlookout/internal/gdb"
 	"github.com/sarat03/lanlookout/internal/models"
+	"github.com/sarat03/lanlookout/internal/mqtt"
+	"github.com/sarat03/lanlookout/internal/prometheus"
 )
 
 // getAllHosts godoc
@@ -35,6 +38,10 @@ func getAllHosts(c *gin.Context) {
 func getHost(c *gin.Context) {
 	idStr := c.Param("id")
 	host := getHostByID(idStr) // functions.go
+	if host.ID == 0 {
+		c.IndentedJSON(http.StatusNotFound, "Host not found")
+		return
+	}
 	_, host.DNS = check.DNS(host)
 	c.IndentedJSON(http.StatusOK, host)
 }
@@ -52,10 +59,17 @@ func delHost(c *gin.Context) {
 	host := getHostByID(idStr) // functions.go
 	gdb.Delete("now", host.ID)
 	if host.Mac != "" {
-		gdb.DeleteHistoryByMAC(host.Mac)
+		gdb.DeleteHistoryByMAC(host.AllMacs())
+		forget(host)
 	}
 	slog.Info("Deleting from DB", "host", host)
 	c.IndentedJSON(http.StatusOK, "OK")
+}
+
+// forget - a removed host must not stay "up" in the integrations
+func forget(host models.Host) {
+	prometheus.Remove(host)
+	go mqtt.Remove(host)
 }
 
 // addHost godoc
@@ -72,31 +86,31 @@ func delHost(c *gin.Context) {
 // @Router       /host/add/{mac} [get]
 func addHost(c *gin.Context) {
 
-	mac := c.Param("mac")
-	hosts := gdb.SelectByMAC("now", mac)
+	// Same form as arp-scan prints, or the next scan adds the device a second time.
+	hw, err := net.ParseMAC(c.Param("mac"))
+	if err != nil || len(hw) != 6 {
+		c.IndentedJSON(http.StatusBadRequest, "Not a MAC address")
+		return
+	}
+	mac := hw.String()
 
-	if len(hosts) > 0 {
-		slog.Warn("Host with this MAC already exists", "host", hosts[0])
+	host, exists := gdb.SelectHostByMAC(mac)
+	if exists {
+		slog.Warn("Host with this MAC already exists", "host", host)
 	} else {
-		var host models.Host
+		gdb.Update("now", models.Host{Mac: mac, Name: c.Query("name"), IP: c.Query("ip"), Hw: c.Query("hw")})
+		host, _ = gdb.SelectHostByMAC(mac)
 
-		host.Mac = mac
-		host.Name = c.Query("name")
-		host.IP = c.Query("ip")
-		host.Hw = c.Query("hw")
-
-		gdb.Update("now", host)
-		hosts = gdb.SelectByMAC("now", mac)
-
-		slog.Info("Added host to DB", "host", hosts[0])
+		slog.Info("Added host to DB", "host", host)
 	}
 
-	c.IndentedJSON(http.StatusOK, hosts[0])
+	c.IndentedJSON(http.StatusOK, host)
 }
 
 // editHost godoc
 // @Summary      Edit host
-// @Description  Update a host's name and optionally toggle its "known" status
+// @Description  Update a host's name and optionally toggle its "known" status.
+// @Description  Names with / ? or # don't fit in the path, use /host/meta/{id} for those
 // @Tags         hosts
 // @Produce      json
 // @Param        id     path      string  true  "Host ID"
@@ -112,13 +126,14 @@ func editHost(c *gin.Context) {
 
 	host := getHostByID(idStr) // functions.go
 
-	host.Name = name
-
+	fields := map[string]any{"NAME": name}
 	if toggleKnown == "/toggle" {
-		host.Known = 1 - host.Known
+		fields["KNOWN"] = 1 - host.Known
 	}
-
-	gdb.Update("now", host)
+	if host.ID == 0 || !gdb.UpdateFields(host.ID, fields) {
+		c.IndentedJSON(http.StatusNotFound, "Host not found")
+		return
+	}
 
 	c.IndentedJSON(http.StatusOK, "OK")
 }
@@ -131,24 +146,17 @@ func editHost(c *gin.Context) {
 // @Router       /known/all [get]
 func knownAll(c *gin.Context) {
 
-	allHosts, _ := gdb.Select("now")
-	n := 0
-	for _, host := range allHosts {
-		if host.Known != 1 {
-			host.Known = 1
-			gdb.Update("now", host)
-			n++
-		}
-	}
-	c.IndentedJSON(http.StatusOK, n)
+	c.IndentedJSON(http.StatusOK, gdb.SetAllKnown())
 }
 
 // metaHost godoc
-// @Summary      Edit host watch, type and tags
+// @Summary      Edit host name, known, watch, type, tags and owner
 // @Description  Only the query params passed are changed
 // @Tags         hosts
 // @Produce      json
 // @Param        id     path   string  true   "Host ID"
+// @Param        name   query  string  false  "Name"
+// @Param        known  query  string  false  "1 = known, 0 = not reviewed"
 // @Param        watch  query  string  false  "1 = notify when it goes offline or comes back, 0 = don't"
 // @Param        type   query  string  false  "Device type, e.g. phone"
 // @Param        tags   query  string  false  "Comma separated tags"
@@ -163,25 +171,31 @@ func metaHost(c *gin.Context) {
 		return
 	}
 
-	if w, ok := c.GetQuery("watch"); ok {
-		host.Watch = 0
-		if w == "1" {
-			host.Watch = 1
+	fields := map[string]any{}
+	for param, column := range map[string]string{"known": "KNOWN", "watch": "WATCH"} {
+		if v, ok := c.GetQuery(param); ok {
+			fields[column] = 0
+			if v == "1" {
+				fields[column] = 1
+			}
 		}
 	}
-	if t, ok := c.GetQuery("type"); ok {
-		host.Type = t
-	}
-	if t, ok := c.GetQuery("tags"); ok {
-		host.Tags = t
+	for param, column := range map[string]string{"name": "NAME", "type": "TYPE", "tags": "TAGS"} {
+		if v, ok := c.GetQuery(param); ok {
+			fields[column] = v
+		}
 	}
 	if o, ok := c.GetQuery("owner"); ok {
-		host.Owner = strings.TrimSpace(o)
-		if host.Owner == "" || strings.EqualFold(host.Owner, models.SharedOwner) {
-			host.Owner = models.SharedOwner
+		o = strings.TrimSpace(o)
+		if o == "" || strings.EqualFold(o, models.SharedOwner) {
+			o = models.SharedOwner
 		}
+		fields["OWNER"] = o
+	}
+	if len(fields) > 0 && !gdb.UpdateFields(host.ID, fields) {
+		c.IndentedJSON(http.StatusInternalServerError, "Could not save")
+		return
 	}
 
-	gdb.Update("now", host)
-	c.IndentedJSON(http.StatusOK, host)
+	c.IndentedJSON(http.StatusOK, getHostByID(c.Param("id")))
 }

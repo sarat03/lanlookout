@@ -1,6 +1,8 @@
 package conf
 
 import (
+	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -13,6 +15,7 @@ func read(path string) (config models.Conf) {
 
 	viper.SetDefault("HOST", "0.0.0.0")
 	viper.SetDefault("PORT", "8840")
+	viper.SetDefault("ALLOWED_HOSTS", "")
 	viper.SetDefault("THEME", "cosmo")
 	viper.SetDefault("COLOR", "dark")
 	viper.SetDefault("NODEPATH", "")
@@ -56,6 +59,11 @@ func read(path string) (config models.Conf) {
 	viper.SetDefault("PG_CONNECT", "")
 
 	viper.SetDefault("INFLUX_ENABLE", false)
+	viper.SetDefault("INFLUX_SKIP_TLS", false)
+	viper.SetDefault("INFLUX_ADDR", "")
+	viper.SetDefault("INFLUX_TOKEN", "")
+	viper.SetDefault("INFLUX_ORG", "")
+	viper.SetDefault("INFLUX_BUCKET", "")
 
 	viper.SetDefault("PROMETHEUS_ENABLE", false)
 
@@ -69,6 +77,7 @@ func read(path string) (config models.Conf) {
 
 	config.Host = viper.Get("HOST").(string)
 	config.Port = viper.Get("PORT").(string)
+	config.AllowedHosts = viper.GetString("ALLOWED_HOSTS")
 	config.Theme = viper.Get("THEME").(string)
 	config.Color = viper.Get("COLOR").(string)
 	config.NodePath = viper.Get("NODEPATH").(string)
@@ -119,6 +128,14 @@ func read(path string) (config models.Conf) {
 	config.InfluxBucket, _ = viper.Get("INFLUX_BUCKET").(string)
 
 	config.PrometheusEnable = viper.GetBool("PROMETHEUS_ENABLE")
+
+	for _, key := range viper.AllKeys() {
+		name := strings.ToUpper(key)
+		if _, ok := os.LookupEnv(name); ok {
+			config.EnvSet = append(config.EnvSet, name)
+		}
+	}
+	slices.Sort(config.EnvSet)
 
 	joined := viper.Get("ARP_STRS_JOINED").(string)
 	// slog.Info("ARP_STRS_JOINED: " + joined)

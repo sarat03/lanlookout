@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
-import { editNames, Host, hostTypes, selectedIDs, setSelectedIDs, tagList } from "../../functions/exports";
-import { apiEditHost, apiWOL } from "../../functions/api";
+import { editNames, Host, hostTypes, isPrivateMac, macsOf, selectedIDs, setSelectedIDs, tagList } from "../../functions/exports";
+import { apiHostMeta, apiWOL } from "../../functions/api";
 import { getHosts } from "../../functions/atstart";
 
 import { debounce } from "@solid-primitives/scheduled";
@@ -21,7 +21,7 @@ function TableRow(_props: { host: Host }) {
   const st = hostStatus(h);
 
   const debouncedApi = debounce(async (val: string) => {
-    await apiEditHost(h.ID, val, "");
+    await apiHostMeta(h.ID, { name: val });
   }, 300);
 
   const handleInput = (n: string) => {
@@ -29,8 +29,8 @@ function TableRow(_props: { host: Host }) {
     debouncedApi(n);
   };
 
-  const handleToggle = async () => {
-    await apiEditHost(h.ID, name(), "toggle");
+  const handleToggle = async (known: boolean) => {
+    await apiHostMeta(h.ID, { name: name(), known: known ? 1 : 0 });
     getHosts();
   };
 
@@ -75,6 +75,12 @@ function TableRow(_props: { host: Host }) {
       <div class="addr wy-mono">
         <a class="wy-link" href={"http://" + h.IP} target="_blank">{h.IP}</a>
         <div class="wy-muted">{h.Mac}</div>
+        <Show when={isPrivateMac(h.Mac) || macsOf(h).length > 1}>
+          <div class="wy-tags">
+            <Show when={isPrivateMac(h.Mac)}><span class="plain" title="Made up by the device for privacy, so it can change">private address</span></Show>
+            <Show when={macsOf(h).length > 1}><span class="plain">{macsOf(h).length} linked</span></Show>
+          </div>
+        </Show>
       </div>
       <div class="hw">
         <div>{h.Model || h.Hw || "Unknown vendor"}</div>
@@ -83,7 +89,7 @@ function TableRow(_props: { host: Host }) {
       <div class="acts">
         <label class="wy-inline-label" title="Known devices don't trigger alerts">
           <input type="checkbox" role="switch" class="wy-switch" checked={h.Known == 1}
-            onChange={handleToggle}/>Known
+            onChange={e => handleToggle(e.currentTarget.checked)}/>Known
         </label>
         <button type="button" class="wy-btn icon" onClick={handleWOL}
           aria-label={"Wake " + (name() || h.IP)} title={woke() ? "Magic packet sent" : "Wake-on-LAN: send a magic packet to power this device on"}>

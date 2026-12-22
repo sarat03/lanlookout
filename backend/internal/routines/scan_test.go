@@ -1,6 +1,7 @@
 package routines
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -22,15 +23,15 @@ func TestCompareHostsAlerts(t *testing.T) {
 	}
 	none := map[string]models.Host{}
 
-	compareHosts(seen("10.0.0.5"))
-	compareHosts(none)
+	compareHosts(seen("10.0.0.5"), nil)
+	compareHosts(none, nil)
 	if n := len(gdb.SelectEvents(10)); n != 0 {
 		t.Fatalf("1 miss should not alert, got %d events", n)
 	}
-	compareHosts(none)
-	compareHosts(none) // still offline: no repeat
-	compareHosts(seen("10.0.0.9"))
-	compareHosts(map[string]models.Host{"aa:bb:cc:00:00:02": {Mac: "aa:bb:cc:00:00:02", IP: "10.0.0.7"}})
+	compareHosts(none, nil)
+	compareHosts(none, nil) // still offline: no repeat
+	compareHosts(seen("10.0.0.9"), nil)
+	compareHosts(map[string]models.Host{"aa:bb:cc:00:00:02": {Mac: "aa:bb:cc:00:00:02", IP: "10.0.0.7"}}, nil)
 
 	var kinds []string
 	ev := gdb.SelectEvents(10)
@@ -99,7 +100,7 @@ func TestOwnerDefaultsShared(t *testing.T) {
 	conf.AppConfig = models.Conf{UseDB: "sqlite", DBPath: t.TempDir() + "/t.db", OfflineAfter: 2}
 	gdb.Start()
 
-	compareHosts(map[string]models.Host{"aa:bb:cc:00:00:03": {Mac: "aa:bb:cc:00:00:03", IP: "10.0.0.8"}})
+	compareHosts(map[string]models.Host{"aa:bb:cc:00:00:03": {Mac: "aa:bb:cc:00:00:03", IP: "10.0.0.8"}}, nil)
 	gdb.Update("now", models.Host{Mac: "aa:bb:cc:00:00:04", Owner: "Sarat"})
 	hosts, _ := gdb.Select("now")
 	if len(hosts) != 2 {
@@ -113,5 +114,30 @@ func TestOwnerDefaultsShared(t *testing.T) {
 		if h.Owner != want {
 			t.Fatalf("%s: owner %q, want %q", h.Mac, h.Owner, want)
 		}
+	}
+}
+
+// A scan that failed knows nothing: its hosts keep their state, others go offline.
+func TestFailedScanKeepsHostsOnline(t *testing.T) {
+	conf.AppConfig = models.Conf{UseDB: "sqlite", DBPath: t.TempDir() + "/t.db", OfflineAfter: 1}
+	gdb.Start()
+	gdb.Update("now", models.Host{Mac: "aa:bb:cc:00:01:01", Iface: "eth0", Known: 1, Watch: 1, Now: 1})
+	gdb.Update("now", models.Host{Mac: "aa:bb:cc:00:01:02", Iface: "eth1", Known: 1, Watch: 1, Now: 1})
+
+	compareHosts(map[string]models.Host{}, map[string]error{"eth0": errors.New("no such device")})
+
+	hosts, _ := gdb.Select("now")
+	if hosts[0].Now != 1 || hosts[1].Now != 0 {
+		t.Errorf("eth0 host Now=%d (want 1), eth1 host Now=%d (want 0)", hosts[0].Now, hosts[1].Now)
+	}
+	if n := len(gdb.SelectEvents(10)); n != 1 {
+		t.Errorf("want 1 offline alert, got %d", n)
+	}
+	if ScanError() != "eth0: no such device" {
+		t.Errorf("ScanError %q", ScanError())
+	}
+	compareHosts(map[string]models.Host{}, nil)
+	if ScanError() != "" {
+		t.Error("ScanError not cleared by a good scan")
 	}
 }

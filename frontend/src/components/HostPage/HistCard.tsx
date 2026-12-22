@@ -1,5 +1,5 @@
 import { createResource, createSignal, onMount, Show } from "solid-js";
-import { Host, setShow } from "../../functions/exports";
+import { Host, safe, setShow } from "../../functions/exports";
 import { apiGetHistory } from "../../functions/api";
 import MacHistory from "../MacHistory"
 
@@ -30,7 +30,7 @@ function HistCard(_props: any) {
       <div class="wy-row-wrap">
         <div style={{ "flex-grow": 1 }}>
           <h2>Online history</h2>
-          <Show when={uptime()}>{(u) =>
+          <Show when={safe(uptime)}>{(u) =>
             <div class="wy-sub">Online <b>{u().pct}%</b> of the last {u().n} scans (since {u().since})</div>
           }</Show>
         </div>

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { apiGetEvents, apiNetStatus, apiSaveMemberOrder } from "../functions/api";
-import { appConfig, bkpHosts, Event, Host, hostTypes, isShared, setAppConfig } from "../functions/exports";
+import { appConfig, bkpHosts, Event, Host, hostsLoaded, hostTypes, isShared, macsOf, safe, serverNow, setAppConfig } from "../functions/exports";
 
 // Types that tell us whether a person is home.
 const presenceTypes = ["phone", "watch"];
@@ -8,7 +8,8 @@ const presenceTypes = ["phone", "watch"];
 const byName = (a: Host, b: Host) => (a.Name || a.IP).localeCompare(b.Name || b.IP, undefined, { numeric: true });
 const label = (h: Host) => h.Name || h.DNS || h.IP;
 const online = (hs: Host[]) => hs.filter(h => h.Now == 1).length;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => serverNow().slice(0, 10) || new Date().toLocaleDateString("en-CA");
+const unknown = "–"; // not loaded: a zero would be a claim
 
 // "2026-10-16 08:12:03" -> "08:12" today, else "Oct 15 08:12".
 function when(date?: string) {
@@ -37,20 +38,23 @@ function Home() {
   // Latest online/offline event per MAC (events come newest first).
   const lastSeen = createMemo(() => {
     const m = new Map<string, Event>();
-    for (const e of events() ?? []) if ((e.Kind === "offline" || e.Kind === "online") && !m.has(e.Mac)) m.set(e.Mac, e);
+    for (const e of safe(events) ?? []) if ((e.Kind === "offline" || e.Kind === "online") && !m.has(e.Mac)) m.set(e.Mac, e);
     return m;
   });
+
+  const seenEvent = (h: Host) => macsOf(h).map(m => lastSeen().get(m)).filter(e => !!e)
+    .sort((a, b) => b!.ID - a!.ID)[0];
 
   const all = () => bkpHosts();
   // Shared devices are the house's. Unreviewed ones wait in Needs attention instead.
   const smart = createMemo(() => all().filter(h => isShared(h) && h.Known == 1).sort(byName));
-  const newToday = createMemo(() => (events() ?? []).filter(e => e.Kind === "new" && e.Date.startsWith(today())).length);
+  const newToday = createMemo(() => (safe(events) ?? []).filter(e => e.Kind === "new" && e.Date.startsWith(today())).length);
 
   // Offline smart-home gear, offline watched devices, and unreviewed devices on the network.
   const attention = createMemo(() => {
     const out: { host: Host, why: string, tag: string }[] = [];
     for (const h of all()) {
-      const ev = lastSeen().get(h.Mac);
+      const ev = seenEvent(h);
       const since = ev?.Kind === "offline" ? "offline since " + when(ev.Date) : "offline";
       if (h.Known != 1 && h.Now == 1) out.push({ host: h, why: "new device, not reviewed yet", tag: "new" });
       else if (h.Now != 1 && h.Watch == 1) out.push({ host: h, why: since, tag: "watched" });
@@ -74,7 +78,7 @@ function Home() {
       const home = tracked.length ? tracked.some(h => h.Now == 1) : undefined;
       let seen = "";
       if (home === false) {
-        const last = tracked.map(h => lastSeen().get(h.Mac)).filter(e => e?.Kind === "offline").map(e => e!.Date).sort().pop();
+        const last = tracked.map(seenEvent).filter(e => e?.Kind === "offline").map(e => e!.Date).sort().pop();
         if (last) seen = "last seen " + when(last);
       }
       return { name, hosts: hs, home, seen };
@@ -128,9 +132,26 @@ function Home() {
     apiSaveMemberOrder(order());
   };
 
+  // The same with the arrow keys, on the focused grip.
+  const moveKey = (e: KeyboardEvent, name: string) => {
+    const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const names = members().map(m => m.name);
+    const from = names.indexOf(name), to = from + step;
+    if (to < 0 || to >= names.length) return;
+    names.splice(to, 0, names.splice(from, 1)[0]);
+    setOrder(names);
+    setAppConfig({ ...appConfig(), MemberOrder: names.join(",") });
+    apiSaveMemberOrder(names);
+    // The cards were rendered again; go back to the same grip.
+    document.querySelector<HTMLElement>(`[data-member="${CSS.escape(name)}"] .wy-grip`)?.focus();
+  };
+
   const internet = () => {
-    const s = net() as any;
-    if (!s) return { value: "…", note: "", cls: "" };
+    const s = safe(net) as any;
+    if (!s) return { value: net.loading ? "…" : unknown, note: "", cls: "" };
+    if (!s.Checked) return { value: "Not checked", note: "", cls: "" };
     if (!s.Up) return { value: "Down", note: s.DownSince ? "since " + when(s.DownSince) : "", cls: "bad" };
     const l = s.Last || {};
     const parts = [l.LatencyMs ? Math.round(l.LatencyMs) + " ms" : "", l.DownMbps ? Math.round(l.DownMbps) + " Mbps" : ""].filter(Boolean);
@@ -147,9 +168,9 @@ function Home() {
       </header>
 
       <div class="wy-hometiles">
-        <div class="wy-card"><div class="wy-muted">Devices online</div><div class="wy-big">{online(all())}/{all().length}</div></div>
-        <div class="wy-card"><div class="wy-muted">Offline now</div><div class={"wy-big" + (all().length - online(all()) ? " bad" : "")}>{all().length - online(all())}</div><div class="wy-muted">{smart().length - online(smart())} smart-home</div></div>
-        <div class="wy-card"><div class="wy-muted">New today</div><div class={"wy-big" + (newToday() ? " bad" : "")}>{newToday()}</div></div>
+        <div class="wy-card"><div class="wy-muted">Devices online</div><div class="wy-big">{hostsLoaded() ? online(all()) + "/" + all().length : unknown}</div></div>
+        <div class="wy-card"><div class="wy-muted">Offline now</div><div class={"wy-big" + (all().length - online(all()) ? " bad" : "")}>{hostsLoaded() ? all().length - online(all()) : unknown}</div><div class="wy-muted">{hostsLoaded() ? smart().length - online(smart()) + " smart-home" : ""}</div></div>
+        <div class="wy-card"><div class="wy-muted">New today</div><div class={"wy-big" + (newToday() ? " bad" : "")}>{safe(events) ? newToday() : unknown}</div></div>
         <a class="wy-card" href="/internet/"><div class="wy-muted">Internet</div><div class={"wy-big " + internet().cls}>{internet().value}</div><div class="wy-muted">{internet().note}</div></a>
       </div>
 
@@ -176,11 +197,15 @@ function Home() {
       </Show>
 
       <div class="wy-people">
-        <For each={members()} fallback={<section class="wy-card"><p class="wy-muted">No members yet. Set an Owner on a device to add someone.</p></section>}>{(m) =>
+        <For each={members()} fallback={<section class="wy-card"><p class="wy-muted">{hostsLoaded() ? "No members yet. Set an Owner on a device to add someone." : "The device list hasn't loaded."}</p></section>}>{(m, i) =>
           <section class={"wy-card wy-person" + (isOpen(m) ? " open" : "") + (dragging() === m.name ? " dragging" : "")} data-member={m.name}>
+            <div class="wy-person-top">
+            <button type="button" class="wy-grip" title="Drag, or use the arrow keys, to reorder"
+              aria-label={"Move " + m.name + ", " + (i() + 1) + " of " + members().length + ". Use the arrow keys"}
+              onPointerDown={e => dragStart(e, m.name)} onKeyDown={e => moveKey(e, m.name)}>
+              <i class="bi bi-grip-vertical" aria-hidden="true"></i>
+            </button>
             <button type="button" class="wy-person-head" aria-expanded={isOpen(m)} onClick={() => toggle(m)}>
-              <i class="bi bi-grip-vertical wy-grip" title="Drag to reorder" aria-hidden="true"
-                onPointerDown={e => dragStart(e, m.name)}></i>
               <span class={"wy-avatar" + (m.home ? " home" : "")} title="Drag to reorder"
                 onPointerDown={e => dragStart(e, m.name)}>{m.name.charAt(0).toUpperCase()}</span>
               <span class="wy-person-text">
@@ -193,6 +218,7 @@ function Home() {
               </span>
               <i class={"bi wy-muted " + (isOpen(m) ? "bi-chevron-up" : "bi-chevron-down")} aria-hidden="true"></i>
             </button>
+            </div>
             <Show when={isOpen(m)}>
               <ul class="wy-devrows"><For each={m.hosts}>{(h) => <DeviceRow host={h}/>}</For></ul>
             </Show>
@@ -201,8 +227,8 @@ function Home() {
       </div>
 
       <section class="wy-card" aria-label="Smart home">
-        <h2><i class="bi bi-house-gear" aria-hidden="true"></i> Smart home <span class="wy-muted">{online(smart())}/{smart().length} online</span></h2>
-        <Show when={smart().length} fallback={<p class="wy-muted">No shared devices yet. Set a device's Owner to Shared to add it here.</p>}>
+        <h2><i class="bi bi-house-gear" aria-hidden="true"></i> Smart home <span class="wy-muted">{hostsLoaded() ? online(smart()) + "/" + smart().length + " online" : ""}</span></h2>
+        <Show when={smart().length} fallback={<p class="wy-muted">{hostsLoaded() ? "No shared devices yet. Set a device's Owner to Shared to add it here." : "The device list hasn't loaded."}</p>}>
           <ul class="wy-devrows wy-devcols"><For each={smart()}>{(h) => <DeviceRow host={h}/>}</For></ul>
         </Show>
       </section>

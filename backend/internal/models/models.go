@@ -1,23 +1,30 @@
 package models
 
+import (
+	"net"
+	"strings"
+)
+
 // Conf - app config
 type Conf struct {
-	Host     string
-	Port     string
-	Theme    string
-	Color    string
-	DirPath  string
-	ConfPath string
-	DBPath   string
-	NodePath string
-	LogLevel string
-	Ifaces   string
-	ArpArgs  string
-	ArpStrs  []string
-	Timeout  int
-	TrimHist int
-	ShoutURL string
-	Version  string
+	Host string
+	Port string
+	// Public DNS names the UI may be opened with, comma separated
+	AllowedHosts string
+	Theme        string
+	Color        string
+	DirPath      string
+	ConfPath     string
+	DBPath       string
+	NodePath     string
+	LogLevel     string
+	Ifaces       string
+	ArpArgs      string
+	ArpStrs      []string
+	Timeout      int
+	TrimHist     int
+	ShoutURL     string
+	Version      string
 	// Extra discovery: dnsmasq / Pi-hole leases file
 	DHCPLeases string
 	// Home Assistant over MQTT
@@ -63,12 +70,14 @@ type Conf struct {
 	InfluxSkipTLS bool
 	// Prometheus
 	PrometheusEnable bool
+	// Settings that come from environment variables: those win again after a restart
+	EnvSet []string
 }
 
-// Host - one host
 // SharedOwner - Owner of devices that belong to the whole house
 const SharedOwner = "Shared"
 
+// Host - one host
 type Host struct {
 	ID    int    `gorm:"column:ID;primaryKey"`
 	Name  string `gorm:"column:NAME"`
@@ -89,6 +98,24 @@ type Host struct {
 	OS       string `gorm:"column:OS"`       // e.g. "iOS / macOS", "Android", "Windows"
 	Services string `gorm:"column:SERVICES"` // announced services, comma separated
 	Ports    string `gorm:"column:PORTS"`    // open ports from the last security scan
+	Hostname string `gorm:"column:HOSTNAME"` // name the device announces, whatever the user calls it
+	// Linked addresses: phones change their private MAC now and then
+	Macs   string `gorm:"column:MACS"`   // all addresses, oldest first, comma separated. Empty = only Mac
+	NoLink string `gorm:"column:NOLINK"` // IDs the user said are a different device, comma separated
+}
+
+// AllMacs - every address of this device, oldest first. The first one never changes.
+func (h Host) AllMacs() []string {
+	if h.Macs == "" {
+		return []string{h.Mac}
+	}
+	return strings.Split(h.Macs, ",")
+}
+
+// PrivateMac - the address is made up by the device ("locally administered"), so it can change
+func (h Host) PrivateMac() bool {
+	mac, err := net.ParseMAC(h.Mac)
+	return err == nil && mac[0]&2 != 0
 }
 
 // Stat - status

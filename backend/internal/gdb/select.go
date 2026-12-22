@@ -1,6 +1,8 @@
 package gdb
 
 import (
+	"slices"
+
 	"github.com/sarat03/lanlookout/internal/check"
 	"github.com/sarat03/lanlookout/internal/models"
 )
@@ -23,13 +25,34 @@ func SelectByID(id int) (host models.Host) {
 	return host
 }
 
-// SelectByMAC - get all hosts by MAC
-func SelectByMAC(table, mac string) (hosts []models.Host) {
+// macsOf - all addresses of the device that has or had this one
+func macsOf(mac string) []string {
+	var hosts []models.Host
+	db.Table("now").Where("\"MACS\" LIKE ?", "%"+mac+"%").Find(&hosts)
+	for _, h := range hosts {
+		if macs := h.AllMacs(); slices.Contains(macs, mac) {
+			return macs
+		}
+	}
+	return []string{mac}
+}
 
-	tab := db.Table(table)
-	tab.Where("\"MAC\" = ?", mac).Find(&hosts)
+// SelectHostByMAC - the device that has or had this address
+func SelectHostByMAC(mac string) (host models.Host, ok bool) {
+	hosts, _ := Select("now")
+	for _, h := range hosts {
+		if slices.Contains(h.AllMacs(), mac) {
+			return h, true
+		}
+	}
+	return host, false
+}
 
-	return hosts
+// FirstSeen - date of the "new device" event of this address, "" if it's too long ago
+func FirstSeen(mac string) string {
+	var e models.Event
+	db.Table("events").Where("\"MAC\" = ? AND \"KIND\" = ?", mac, "new").Order("\"ID\"").Limit(1).Find(&e)
+	return e.Date
 }
 
 // SelectByDate - get all hosts by MAC and DATE
@@ -37,7 +60,7 @@ func SelectByDate(mac, date string) (hosts []models.Host) {
 
 	tab := db.Table("history")
 	tab.
-		Where("\"MAC\" = ?", mac).
+		Where("\"MAC\" IN ?", macsOf(mac)).
 		Where("\"DATE\" LIKE ?", date+"%").
 		Find(&hosts)
 
@@ -49,7 +72,7 @@ func SelectLatest(mac string, number int) (hosts []models.Host) {
 
 	tab := db.Table("history")
 	tab.
-		Where("\"MAC\" = ?", mac).
+		Where("\"MAC\" IN ?", macsOf(mac)).
 		Order("\"DATE\" DESC").
 		Limit(number).
 		Find(&hosts)

@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, Show } from "solid-js"
 import Filter from "../components/Filter"
-import { allHosts, histUpdOnFilter, Host, setHistUpdOnFilter, setShow, show } from "../functions/exports"
+import { allHosts, histUpdOnFilter, hostsLoaded, Host, setHistUpdOnFilter, setShow, show } from "../functions/exports"
 import MacHistory from "../components/MacHistory"
 import HistShow from "../components/HistShow"
 import Events from "../components/Events"
@@ -8,8 +8,7 @@ import { hostStatus } from "../components/Body/TableRow"
 
 function History() {
 
-  let hosts: Host[] = [];
-  hosts.push(...allHosts);
+  const [hosts, setHosts] = createSignal<Host[]>([...allHosts]);
 
   const showStr = localStorage.getItem("histShow") as string;
   setShow(+showStr);
@@ -21,9 +20,9 @@ function History() {
   const pick = (t: string) => { setTab(t); try { localStorage.setItem("histTab", t); } catch {} };
 
   createEffect(() => {
-    if (histUpdOnFilter()) {
-      hosts = [];
-      hosts.push(...allHosts);
+    // Opened before the list arrived, or the filter changed
+    if (histUpdOnFilter() || (!hosts().length && allHosts.length)) {
+      setHosts([...allHosts]);
       setHistUpdOnFilter(false);
     }
   });
@@ -51,7 +50,7 @@ function History() {
 
     <section class="wy-list" aria-label="History by host">
       <Show when={!histUpdOnFilter()}>
-        <For each={hosts} fallback={<div class="wy-empty">No hosts to show.</div>}>{(host) =>
+        <For each={hosts()} fallback={<div class="wy-empty">{hostsLoaded() ? "No hosts to show." : "Loading…"}</div>}>{(host) =>
           <div class="wy-host">
             <div class="who" style={{ flex: "1 1 200px" }}>
               <span class={"wy-dot " + hostStatus(host).cls} title={hostStatus(host).label}></span>

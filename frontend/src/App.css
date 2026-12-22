@@ -226,7 +226,10 @@ textarea.wy-input { padding: 10px 12px; }
 .wy-devcols { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; padding: 0; }
 .wy-devrows a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wy-more { all: unset; cursor: pointer; font-size: 13px; color: var(--wy-accent); align-self: flex-start; }
-.wy-more { all: unset; cursor: pointer; font-size: 13px; color: var(--wy-accent); align-self: flex-start; }
 .wy-avatar { cursor: grab; touch-action: none; user-select: none; }
 .wy-person.dragging { opacity: .6; outline: 2px dashed var(--wy-accent); }
-.wy-grip { cursor: grab; touch-action: none; user-select: none; color: var(--wy-muted); font-size: 18px; margin: -8px -8px -8px -6px; padding: 8px 2px; }
+.wy-tags span.plain { background: color-mix(in srgb, var(--wy-ink) 8%, transparent); color: var(--wy-muted); font-family: var(--bs-body-font-family, inherit); }
+.wy-person-top { display: flex; align-items: center; }
+.wy-person-top .wy-person-head { flex: 1; min-width: 0; padding-left: 4px; }
+button.wy-grip { all: unset; box-sizing: border-box; flex: none; width: 32px; min-height: 48px; display: grid; place-items: center; margin-left: 6px; cursor: grab; touch-action: none; color: var(--wy-muted); font-size: 18px; border-radius: 8px; }
+button.wy-grip:focus-visible { outline: 2px solid var(--wy-accent); }
