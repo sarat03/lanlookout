@@ -12,15 +12,23 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT" />
   </a>
+  <a href="https://github.com/sarat03/lanlookout/releases/latest">
+    <img src="https://img.shields.io/github/v/release/sarat03/lanlookout?style=flat-square&color=blue" alt="Latest Release" />
+  </a>
   <img src="https://img.shields.io/badge/stack-Go%201.25%20%C2%B7%20SolidJS%20%C2%B7%20SQLite%20%2F%20PostgreSQL-24292f?style=flat-square" alt="Stack: Go 1.25, SolidJS, SQLite / PostgreSQL" />
   <img src="https://img.shields.io/badge/docker-linux%2Famd64%20%C2%B7%20linux%2Farm64-0db7ed?style=flat-square&logo=docker&logoColor=white" alt="Docker: linux/amd64, linux/arm64" />
 </p>
 
 <p>
   <a href="#quick-start">
-    <img src="https://img.shields.io/badge/Quick_Start-Docker_%26_Go_Binary-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Quick Start: Docker and Go Binary" />
+    <img src="https://img.shields.io/badge/Run_with_Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Run with Docker" />
+  </a>
+  <a href="#build-from-source">
+    <img src="https://img.shields.io/badge/Build_from_Source-24292f?style=for-the-badge&logo=go&logoColor=white" alt="Build from Source" />
   </a>
 </p>
+
+<p><sub>Self-hosted LAN monitor · Runs via Docker (ghcr.io/sarat03/lanlookout:latest) or Go binary · Opens at http://localhost:8840</sub></p>
 
 <p>
   <a href="#why-lanlookout">Why LanLookout</a> ·
@@ -32,6 +40,15 @@
 </p>
 
 </div>
+
+```sh
+docker run --name lanlookout \
+  -e "IFACES=eth0" \
+  -e "TZ=Europe/London" \
+  --network="host" \
+  -v ~/.dockerdata/lanlookout:/data/lanlookout \
+  ghcr.io/sarat03/lanlookout:latest
+```
 
 <p align="center"><img src="assets/hosts.jpg" alt="LanLookout Hosts dashboard" width="100%" /></p>
 
