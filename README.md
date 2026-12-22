@@ -23,12 +23,15 @@
   <a href="#quick-start">
     <img src="https://img.shields.io/badge/Run_with_Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Run with Docker" />
   </a>
+  <a href="https://github.com/sarat03/umbrel-apps">
+    <img src="https://img.shields.io/badge/Install_on_UmbrelOS-Community_Store-5351FB?style=for-the-badge" alt="Install on UmbrelOS via Community App Store" />
+  </a>
   <a href="#build-from-source">
     <img src="https://img.shields.io/badge/Build_from_Source-24292f?style=for-the-badge&logo=go&logoColor=white" alt="Build from Source" />
   </a>
 </p>
 
-<p><sub>Self-hosted LAN monitor · Runs via Docker (ghcr.io/sarat03/lanlookout:latest) or Go binary · Opens at http://localhost:8840</sub></p>
+<p><sub>Self-hosted LAN monitor · Runs via Docker (ghcr.io/sarat03/lanlookout:latest), <a href="https://github.com/sarat03/umbrel-apps">UmbrelOS Community Store</a>, or Go binary · Opens at http://localhost:8840</sub></p>
 
 <p>
   <a href="#why-lanlookout">Why LanLookout</a> ·
@@ -137,6 +140,13 @@ docker run --name lanlookout \
 ```
 
 Open `http://<server-ip>:8840` in your browser. Set `IFACES` to the interface(s) you want to scan (list available interfaces with `ip link show` or `netstat -i`). A ready-to-edit [`docker-compose.yml`](docker-compose.yml) is included in the repository.
+
+### UmbrelOS (Community App Store)
+
+If you run [UmbrelOS](https://umbrel.com), you can install LanLookout with one click from the [sarat03/umbrel-apps](https://github.com/sarat03/umbrel-apps) community store:
+
+1. Open **Umbrel → App Store → ⋯ → Community App Stores** and add `https://github.com/sarat03/umbrel-apps`.
+2. Open the **Sarat** store → **LanLookout** → **Install** (runs on port `8841`).
 
 ### Binary / Host Install
 
