@@ -2,6 +2,7 @@ package conf
 
 import (
 	"log/slog"
+	"os"
 
 	"github.com/spf13/viper"
 
@@ -74,4 +75,10 @@ func Write(config models.Conf) {
 
 	err := viper.WriteConfig()
 	check.IfError(err)
+	private(config.ConfPath)
+}
+
+// private - the config holds passwords: only for the user LanLookout runs as
+func private(path string) {
+	check.IfError(os.Chmod(path, 0o600))
 }

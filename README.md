@@ -91,6 +91,7 @@ flowchart LR
 
 - **Active LAN Scanning**: Discovers hosts via `arp-scan` across one or more interfaces (`IFACES`) or custom VLAN/`docker0` argument strings (`ARP_STRS` / `ARP_STRS_JOINED`), with support for custom `mac-vendor.txt` overrides (see [FAQ.md](FAQ.md)).
 - **DHCP Lease Fallback**: Optionally reads dnsmasq-format lease files (`DHCP_LEASES`, such as Pi-hole `/etc/pihole/dhcp.leases` or OpenWrt `/tmp/dhcp.leases`) to catch devices `arp-scan` missed and keep active leases marked online.
+- **Changing MAC Addresses**: Phones and laptops can make up a private MAC address and change it. LanLookout labels such addresses, suggests when a new one looks like a device you already have (same announced name, or same model right after the old one went quiet) and lets you link the two, keeping name, owner, tags and history. Nothing is linked without you, and a link can be undone.
 - **Passive Protocol Identification**: Listens to **mDNS/Bonjour**, **UPnP (SSDP)**, and **DHCP** traffic to infer device model, OS, advertised services, and device type.
 - **Per-Device Controls**: Assign custom names, device types, and tags; inspect online history and uptime; run on-demand port scans; and send Wake-on-LAN magic packets.
 
@@ -111,7 +112,7 @@ flowchart LR
 
 - **Home Assistant**: Publishes each host as a `connectivity` binary sensor via [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery).
 - **Metrics &amp; Time-Series**: Exposes a Prometheus `/metrics` endpoint and exports measurements to InfluxDB2.
-- **Web UI &amp; API**: Mobile- and desktop-friendly SolidJS UI with [Bootswatch](https://bootswatch.com) themes (`THEME`) and `dark`/`light` mode (`COLOR`), CSV export, and a REST API documented via Swagger UI at `/swagger/index.html` (see [docs/API.md](docs/API.md)).
+- **Web UI &amp; API**: Mobile- and desktop-friendly SolidJS UI with [Bootswatch](https://bootswatch.com) themes (`THEME`, built in, no CDN) and `dark`/`light` mode (`COLOR`), CSV export, and a REST API documented via Swagger UI at `/swagger/index.html` (see [docs/API.md](docs/API.md)).
 
 ### Screenshots
 
@@ -186,7 +187,7 @@ Settings can be edited in the web UI (**Settings**), in `config_v2.yaml` inside 
 | `ARP_ARGS` | Extra `arp-scan` flags applied to every `IFACES` entry (e.g., `-r 1`) | |
 | `ARP_STRS` / `ARP_STRS_JOINED` | Custom `arp-scan` command strings for VLANs or bridges (see [docs/VLAN_ARP_SCAN.md](docs/VLAN_ARP_SCAN.md)) | |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, or `error` | `info` |
-| `TRIM_HIST` | Prune host history older than N hours | `48` |
+| `TRIM_HIST` | Prune host history older than N hours, `0` = keep everything | `48` |
 | `DHCP_LEASES` | Path to a dnsmasq-format lease file (e.g., `/etc/pihole/dhcp.leases`, `/tmp/dhcp.leases`) | |
 | `USE_DB` | Database backend: `sqlite` or `postgres` | `sqlite` |
 | `PG_CONNECT` | PostgreSQL DSN (e.g., `postgres://user:pass@192.168.0.1:5432/dbname?sslmode=disable`) | |

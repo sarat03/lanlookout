@@ -1,5 +1,5 @@
 import { apiGetAllHosts, apiScanStatus } from "./api";
-import { allHosts, setAllHosts, setBkpHosts, setIfaces } from "./exports";
+import { allHosts, editNames, setAllHosts, setApiError, setBkpHosts, setHostsLoaded, setIfaces } from "./exports";
 import { filterAtStart, filterFunc } from "./filter";
 import { sortAtStart } from "./sort";
 
@@ -8,15 +8,21 @@ export function runAtStart() {
   filterFunc("ID", 0); // reset filter
 
   setInterval(() => {
-    getHosts();
+    if (!editNames()) getHosts(); // it would replace the box being typed in
   }, 60000); // 60000 ms = 1 minute
 }
 
 export async function getHosts() {
-  apiScanStatus(); // sets scanError
-  const hosts = await apiGetAllHosts();
+  let hosts;
+  try {
+    [hosts] = await Promise.all([apiGetAllHosts(), apiScanStatus()]); // also sets scanError and serverNow
+  } catch {
+    return; // the warning is up, keep showing what we have
+  }
+  setApiError(false);
 
-  if (hosts !== null && hosts.length > 0) {
+  if (hosts !== null) {
+    setHostsLoaded(true);
     setAllHosts(hosts);
     setBkpHosts(hosts);
 

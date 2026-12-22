@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -69,6 +70,9 @@ var changesOnGet = map[string]bool{
 	"/api/host/add/:mac":         true,
 	"/api/host/meta/:id":         true,
 	"/api/known/all":             true,
+	"/api/host/link/:id/:into":   true,
+	"/api/host/unlink/:id/:mac":  true,
+	"/api/host/nolink/:id/:into": true,
 	"/api/notify_test":           true,
 	"/api/rescan":                true,
 	"/api/net/speedtest":         true,
@@ -147,8 +151,14 @@ func maskAll(s string) string {
 }
 
 // maskURL hides the user-info part: the password, or the token Shoutrrr keeps there.
-// ponytail: secrets in query params (e.g. ?token=) are not hidden.
+// Also password=... in a PostgreSQL "host=db password=x" string or a query.
 func maskURL(s string) string {
+	return secretParam.ReplaceAllString(maskUser(s), "${1}"+hidden)
+}
+
+var secretParam = regexp.MustCompile(`(?i)(\b(?:password|passwd|pwd|pass|token|apikey|api_key|secret|key)\s*=\s*)('[^']*'|[^\s&]+)`)
+
+func maskUser(s string) string {
 	u, err := url.Parse(s)
 	if err != nil || u.User == nil {
 		return s

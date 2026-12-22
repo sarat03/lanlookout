@@ -102,7 +102,7 @@ const docTemplate = `{
         },
         "/edit/{id}/{name}/{known}": {
             "get": {
-                "description": "Update a host's name and optionally toggle its \"known\" status",
+                "description": "Update a host's name and optionally toggle its \"known\" status.\nNames with / ? or # don't fit in the path, use /host/meta/{id} for those",
                 "produces": [
                     "application/json"
                 ],
@@ -350,6 +350,42 @@ const docTemplate = `{
                 }
             }
         },
+        "/host/link/{id}/{into}": {
+            "get": {
+                "description": "Host ` + "`" + `id` + "`" + ` is the same device as host ` + "`" + `into` + "`" + `. ` + "`" + `into` + "`" + ` keeps its name, owner, tags and history and gets the address; ` + "`" + `id` + "`" + ` is removed",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "hosts"
+                ],
+                "summary": "Link two hosts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID to merge",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Host ID to keep",
+                        "name": "into",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Host"
+                        }
+                    }
+                }
+            }
+        },
         "/host/meta/{id}": {
             "get": {
                 "description": "Only the query params passed are changed",
@@ -359,7 +395,7 @@ const docTemplate = `{
                 "tags": [
                     "hosts"
                 ],
-                "summary": "Edit host watch, type and tags",
+                "summary": "Edit host name, known, watch, type, tags and owner",
                 "parameters": [
                     {
                         "type": "string",
@@ -367,6 +403,18 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "1 = known, 0 = not reviewed",
+                        "name": "known",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -385,6 +433,83 @@ const docTemplate = `{
                         "description": "Comma separated tags",
                         "name": "tags",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Household member who owns it, empty = shared",
+                        "name": "owner",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Host"
+                        }
+                    }
+                }
+            }
+        },
+        "/host/nolink/{id}/{into}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "hosts"
+                ],
+                "summary": "Dismiss a suggested link",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Host ID it was suggested to be",
+                        "name": "into",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/host/unlink/{id}/{mac}": {
+            "get": {
+                "description": "Make one of the MAC addresses of a linked host its own host again",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "hosts"
+                ],
+                "summary": "Unlink an address",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "MAC address to split off",
+                        "name": "mac",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -426,6 +551,29 @@ const docTemplate = `{
                 }
             }
         },
+        "/ifaces": {
+            "get": {
+                "description": "Up, non-loopback interfaces with an IPv4 address of this machine, to pick which ones to scan",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "network"
+                ],
+                "summary": "List network interfaces",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/known/all": {
             "get": {
                 "produces": [
@@ -440,6 +588,29 @@ const docTemplate = `{
                         "description": "Number of hosts changed",
                         "schema": {
                             "type": "integer"
+                        }
+                    }
+                }
+            }
+        },
+        "/links": {
+            "get": {
+                "description": "Devices with a private MAC address that look like an older device under a new address",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "hosts"
+                ],
+                "summary": "Suggested links",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/routines.Suggestion"
+                            }
                         }
                     }
                 }
@@ -762,6 +933,10 @@ const docTemplate = `{
                     "description": "new risky open port",
                     "type": "boolean"
                 },
+                "allowedHosts": {
+                    "description": "Public DNS names the UI may be opened with, comma separated",
+                    "type": "string"
+                },
                 "arpArgs": {
                     "type": "string"
                 },
@@ -800,6 +975,13 @@ const docTemplate = `{
                 "dnsuser": {
                     "type": "string"
                 },
+                "envSet": {
+                    "description": "Settings that come from environment variables: those win again after a restart",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "host": {
                     "type": "string"
                 },
@@ -830,6 +1012,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "logLevel": {
+                    "type": "string"
+                },
+                "memberOrder": {
+                    "description": "Home page",
                     "type": "string"
                 },
                 "mqttPass": {
@@ -942,6 +1128,10 @@ const docTemplate = `{
                 "dns": {
                     "type": "string"
                 },
+                "hostname": {
+                    "description": "name the device announces, whatever the user calls it",
+                    "type": "string"
+                },
                 "hw": {
                     "type": "string"
                 },
@@ -960,6 +1150,10 @@ const docTemplate = `{
                 "mac": {
                     "type": "string"
                 },
+                "macs": {
+                    "description": "Linked addresses: phones change their private MAC now and then",
+                    "type": "string"
+                },
                 "model": {
                     "description": "Filled in automatically",
                     "type": "string"
@@ -967,11 +1161,19 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "noLink": {
+                    "description": "IDs the user said are a different device, comma separated",
+                    "type": "string"
+                },
                 "now": {
                     "type": "integer"
                 },
                 "os": {
                     "description": "e.g. \"iOS / macOS\", \"Android\", \"Windows\"",
+                    "type": "string"
+                },
+                "owner": {
+                    "description": "household member or SharedOwner",
                     "type": "string"
                 },
                 "ports": {
@@ -1048,6 +1250,10 @@ const docTemplate = `{
         "netcheck.Status": {
             "type": "object",
             "properties": {
+                "checked": {
+                    "description": "false = checks are off or none ran yet, Up means nothing",
+                    "type": "boolean"
+                },
                 "downSince": {
                     "type": "string"
                 },
@@ -1059,6 +1265,32 @@ const docTemplate = `{
                 },
                 "up": {
                     "type": "boolean"
+                }
+            }
+        },
+        "routines.Suggestion": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "into": {
+                    "type": "integer"
+                },
+                "intoName": {
+                    "type": "string"
+                },
+                "mac": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         }

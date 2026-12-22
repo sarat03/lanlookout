@@ -1,6 +1,6 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 import { apiGetEvents } from "../functions/api";
-import { allHosts, Event } from "../functions/exports";
+import { bkpHosts, Event, macsOf, safe } from "../functions/exports";
 
 const look: Record<Event["Kind"], { icon: string, color: string, label: string }> = {
   new: { icon: "bi-plus-circle-fill", color: "var(--wy-warn)", label: "New device" },
@@ -17,14 +17,14 @@ function Events() {
 
   const [num, setNum] = createSignal(20);
   const [events] = createResource(num, (n) => apiGetEvents(n) as Promise<Event[]>);
-  const hostID = (mac: string) => allHosts.find(h => h.Mac === mac)?.ID;
+  const hostID = (mac: string) => bkpHosts().find(h => macsOf(h).includes(mac))?.ID;
 
   return (
     <section class="wy-card" aria-label="Recent events">
       <h2>Recent events</h2>
-      <Show when={events()?.length} fallback={<div class="wy-muted">{events.loading ? "Loading…" : "Nothing yet. New devices, watched devices going offline and IP changes show up here."}</div>}>
+      <Show when={safe(events)?.length} fallback={<div class="wy-muted">{events.loading ? "Loading…" : events.error ? "Couldn't load the events." : "Nothing yet. New devices, watched devices going offline and IP changes show up here."}</div>}>
         <ul class="wy-events">
-          <For each={events()}>{(e) =>
+          <For each={safe(events)}>{(e) =>
             <li>
               <i class={"bi " + (look[e.Kind]?.icon ?? "bi-dot")} style={{ color: look[e.Kind]?.color }} title={look[e.Kind]?.label} aria-hidden="true"></i>
               <span class="wy-muted wy-mono">{e.Date}</span>
@@ -34,7 +34,7 @@ function Events() {
             </li>
           }</For>
         </ul>
-        <Show when={events()!.length >= num()}>
+        <Show when={safe(events)!.length >= num()}>
           <button type="button" class="wy-btn" style={{ "align-self": "flex-start" }} onClick={() => setNum(num() + 50)}>Show more</button>
         </Show>
       </Show>

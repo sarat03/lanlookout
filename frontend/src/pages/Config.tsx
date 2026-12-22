@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Switch } from "solid-js"
+import { createSignal, For, Match, Show, Switch } from "solid-js"
 import About from "../components/Config/About"
 import Basic from "../components/Config/Basic"
 import Influx from "../components/Config/Influx"
@@ -8,6 +8,7 @@ import Scan from "../components/Config/Scan"
 import Alerts from "../components/Config/Alerts"
 import Monitor from "../components/Config/Monitor"
 import DNSLog from "../components/Config/DNSLog"
+import { appConfig } from "../functions/exports"
 import { saveInPlace } from "../functions/save"
 
 const tabs = [
@@ -31,6 +32,12 @@ function Config() {
         <div class="wy-sub">Each section saves on its own. Saving scan settings restarts the scanner.</div>
       </div>
     </header>
+
+    <Show when={appConfig().EnvSet?.length}>
+      <div class="wy-bar">
+        <span>Set by environment variables: <span class="wy-mono">{appConfig().EnvSet!.join(", ")}</span>. Changes to these here last only until the next restart.</span>
+      </div>
+    </Show>
 
     <div class="wy-row-wrap" role="group" aria-label="Sections" style={{ gap: "8px" }}>
       <For each={tabs}>{(t) =>

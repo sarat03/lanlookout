@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -94,15 +95,18 @@ func Quiet(now time.Time, from, to string) bool {
 }
 
 // Test Shoutrrr notification
-func Test() {
+func Test() error {
 
 	msg := "test notification"
 	slog.Info("Sending " + msg)
-	shout(msg)
+	if conf.AppConfig.ShoutURL == "" {
+		return errors.New("no notification URL is saved")
+	}
+	return shout(msg)
 }
 
 // shout - send msg to Shoutrrr
-func shout(msg string) {
+func shout(msg string) error {
 
 	hostname, _ := os.Hostname()
 	prefix := "LanLookout on '" + hostname + "': "
@@ -111,6 +115,8 @@ func shout(msg string) {
 		err := shoutrrr.Send(conf.AppConfig.ShoutURL, prefix+msg)
 		if err != nil {
 			slog.Error("Notification failed (shoutrrr): ", "", err)
+			return err
 		}
 	}
+	return nil
 }

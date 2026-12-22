@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -55,8 +57,16 @@ func getConfig(c *gin.Context) {
 // @Success      200  {string}  string  "OK"
 // @Router       /notify_test [get]
 func notifyTest(c *gin.Context) {
-	notify.Test()
-	c.Status(http.StatusOK)
+	if err := notify.Test(); err != nil {
+		// Shoutrrr quotes the URL, which may hold a token
+		msg := err.Error()
+		if u := conf.AppConfig.ShoutURL; u != "" {
+			msg = strings.ReplaceAll(msg, u, maskURL(u))
+		}
+		c.IndentedJSON(http.StatusBadGateway, msg)
+		return
+	}
+	c.IndentedJSON(http.StatusOK, "OK")
 }
 
 // getStatus godoc
@@ -116,7 +126,7 @@ func scanStatus(c *gin.Context) {
 	if t := routines.LastScan(); !t.IsZero() {
 		last = t.Format("2006-01-02 15:04:05.000")
 	}
-	c.IndentedJSON(http.StatusOK, gin.H{"LastScan": last, "Error": routines.ScanError()})
+	c.IndentedJSON(http.StatusOK, gin.H{"Now": time.Now().Format("2006-01-02 15:04:05"), "LastScan": last, "Error": routines.ScanError()})
 }
 
 // getEvents godoc

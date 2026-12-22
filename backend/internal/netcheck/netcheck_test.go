@@ -73,3 +73,39 @@ func TestSpeedAndOutage(t *testing.T) {
 		t.Fatalf("events %+v", ev)
 	}
 }
+
+func TestFailedSpeedTestWaits(t *testing.T) {
+	conf.AppConfig.SpeedHours = 1
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "too many", http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	lastSpeed = time.Time{}
+	if !speedDue() {
+		t.Fatal("first test should be due")
+	}
+	if _, _, err := Speed(srv.URL); err == nil {
+		t.Error("an error page is not a speed")
+	}
+	if speedDue() {
+		t.Error("failed test is repeated at once")
+	}
+}
+
+func TestStatusUncheckedIsNotUp(t *testing.T) {
+	conf.AppConfig.UseDB, conf.AppConfig.DBPath, conf.AppConfig.NetCheckMin = "sqlite", t.TempDir()+"/t.db", 5
+	gdb.Start()
+	checked = false
+	if Current().Checked {
+		t.Error("nothing ran yet")
+	}
+	track(true, time.Now())
+	if !Current().Checked {
+		t.Error("check not counted")
+	}
+	conf.AppConfig.NetCheckMin = 0
+	if Current().Checked {
+		t.Error("checks are off")
+	}
+}

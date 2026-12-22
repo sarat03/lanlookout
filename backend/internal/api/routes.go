@@ -20,6 +20,10 @@ func Routes(router *gin.Engine) {
 		r0.GET("/host/add/:mac", addHost)          // api-hosts.go
 		r0.GET("/host/meta/:id", metaHost)         // api-hosts.go
 		r0.GET("/known/all", knownAll)             // api-hosts.go
+		r0.GET("/links", getLinks)                 // api-links.go
+		r0.GET("/host/link/:id/:into", linkHost)   // api-links.go
+		r0.GET("/host/unlink/:id/:mac", unlink)    // api-links.go
+		r0.GET("/host/nolink/:id/:into", noLink)   // api-links.go
 
 		r0.GET("/config", getConfig)        // api-system.go
 		r0.GET("/notify_test", notifyTest)  // api-system.go

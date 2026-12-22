@@ -54,6 +54,8 @@ func Gui() {
 
 	router.StaticFS("/fs/", http.FS(pubFS)) // public
 
+	router.GET("/theme/:name", themeHandler) // index.go
+
 	router.GET("/", indexHandler)          // index.go
 	router.GET("/config", indexHandler)    // index.go
 	router.GET("/home", indexHandler)      // index.go

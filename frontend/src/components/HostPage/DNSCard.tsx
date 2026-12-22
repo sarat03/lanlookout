@@ -1,16 +1,16 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 import { apiDNSTop } from "../../functions/api";
-import { DNSStat } from "../../functions/exports";
+import { DNSStat, safe } from "../../functions/exports";
 
 // Top domains this device looked up, from Pi-hole / AdGuard Home.
 function DNSCard(_props: { ip: string }) {
 
   const [days, setDays] = createSignal(1);
   const [data] = createResource(() => _props.ip ? [_props.ip, days()] as const : undefined, ([ip, d]) => apiDNSTop(ip, d));
-  const top = () => (data()?.Top ?? []) as DNSStat[];
+  const top = () => (safe(data)?.Top ?? []) as DNSStat[];
 
   return (
-    <Show when={data()?.Enabled}>
+    <Show when={safe(data)?.Enabled}>
       <section class="wy-card" aria-label="Top sites">
         <div class="wy-row-wrap">
           <h2 style={{ "flex-grow": 1 }}>Top sites</h2>
@@ -21,8 +21,8 @@ function DNSCard(_props: { ip: string }) {
             </select>
           </label>
         </div>
-        <Show when={data()?.Error}>
-          <div class="wy-alert" role="alert">DNS log: {data().Error}</div>
+        <Show when={safe(data)?.Error}>
+          <div class="wy-alert" role="alert">DNS log: {safe(data)?.Error}</div>
         </Show>
         <Show when={top().length} fallback={<div class="wy-muted">No DNS queries from {_props.ip} yet.</div>}>
           <table class="wy-table">

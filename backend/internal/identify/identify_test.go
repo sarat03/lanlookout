@@ -104,3 +104,20 @@ func TestParseDHCP(t *testing.T) {
 	}
 	parseDHCP(p[:100]) // short packet: no panic
 }
+
+// An IP that moves to another device must not bring the old device's name along.
+func TestReusedIPForgetsOldDevice(t *testing.T) {
+	const ip = "10.9.0.7"
+	mu.Lock()
+	get(byIP, ip).Name = "Office printer"
+	mu.Unlock()
+
+	printer := models.Host{IP: ip, Mac: "00:00:00:00:09:01"}
+	Apply(&printer)
+	Apply(&printer) // stays while the device is the same
+	phone := models.Host{IP: ip, Mac: "00:00:00:00:09:02"}
+	Apply(&phone)
+	if printer.Name != "Office printer" || printer.Hostname != "Office printer" || phone.Name != "" {
+		t.Errorf("printer %q, phone %q", printer.Name, phone.Name)
+	}
+}

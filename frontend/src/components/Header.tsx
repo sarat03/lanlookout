@@ -25,8 +25,8 @@ function Header() {
     const color = appConfig().Color?appConfig().Color:"dark";
 
     if (appConfig().NodePath == '') {
-      setThemePath("https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/"+theme+"/bootstrap.min.css");
-      setIconsPath("https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css");
+      setThemePath("/theme/"+theme+".css");
+      setIconsPath("/fs/public/icons/bootstrap-icons.min.css");
     } else {
       setThemePath(appConfig().NodePath+"/node_modules/bootswatch/dist/"+theme+"/bootstrap.min.css");
       setIconsPath(appConfig().NodePath+"/node_modules/bootstrap-icons/font/bootstrap-icons.css");

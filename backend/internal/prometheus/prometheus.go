@@ -37,6 +37,7 @@ func Add(oneHist models.Host) {
 		oneHist.Name = "unknown"
 	}
 
+	Remove(oneHist) // old name, IP or known would stay "up" forever
 	up.With(prometheus.Labels{
 		"ip":    oneHist.IP,
 		"iface": oneHist.Iface,
@@ -44,4 +45,11 @@ func Add(oneHist models.Host) {
 		"mac":   oneHist.Mac,
 		"known": strconv.Itoa(oneHist.Known),
 	}).Set(float64(oneHist.Now))
+}
+
+// Remove - drop all series of one device
+func Remove(host models.Host) {
+	for _, mac := range host.AllMacs() {
+		up.DeletePartialMatch(prometheus.Labels{"mac": mac})
+	}
 }

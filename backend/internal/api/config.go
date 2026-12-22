@@ -44,8 +44,12 @@ func saveSettingsHandler(c *gin.Context) {
 
 	timeout := c.PostForm("timeout")
 	trimHist := c.PostForm("trim")
-	conf.AppConfig.Timeout, _ = strconv.Atoi(timeout)
-	conf.AppConfig.TrimHist, _ = strconv.Atoi(trimHist)
+	if n, err := strconv.Atoi(timeout); err == nil && n > 0 {
+		conf.AppConfig.Timeout = n
+	}
+	if n, err := strconv.Atoi(trimHist); err == nil && n >= 0 { // 0 = keep everything
+		conf.AppConfig.TrimHist = n
+	}
 
 	arpStrs := c.PostFormArray("arpstrs")
 	conf.AppConfig.ArpStrs = []string{}

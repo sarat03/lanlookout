@@ -2,7 +2,7 @@ import { lazy, onMount, Show } from 'solid-js';
 import { Router, Route } from "@solidjs/router";
 import './App.css';
 import { runAtStart } from './functions/atstart';
-import { scanError } from './functions/exports';
+import { apiError, scanError } from './functions/exports';
 
 import Body from './pages/Body';
 import Header from './components/Header';
@@ -23,6 +23,9 @@ function App() {
   return (
     <div class="wy-app">
       <Router root={(props) => <><Header></Header><main class="wy-main">
+        <Show when={apiError()}>
+          <div class="wy-alert" role="alert">Something didn't load or save. What you see may be out of date; retrying every minute.</div>
+        </Show>
         <Show when={scanError()}>
           <div class="wy-alert" role="alert">Last scan failed, so some devices may be out of date. {scanError()}</div>
         </Show>

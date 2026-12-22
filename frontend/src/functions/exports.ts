@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, Resource } from "solid-js";
 import { createStore } from "solid-js/store";
 
 export interface Host {
@@ -20,6 +20,8 @@ export interface Host {
 	OS:       string;
 	Services: string;
 	Ports:    string;
+	Hostname: string;
+	Macs:     string;
 };
 
 // Device types for the host icon. Bootstrap Icons names.
@@ -34,6 +36,12 @@ export const hostTypes: Record<string, string> = {
 // Owner of devices that belong to the whole house (the Smart home card).
 export const SHARED = "Shared";
 export const isShared = (h: Host) => !h.Owner || h.Owner === SHARED;
+
+// Every address of a device; linked ones have several.
+export const macsOf = (h: Host) => h.Macs ? h.Macs.split(",") : [h.Mac];
+
+// "Locally administered": made up by the phone or laptop, so it can change.
+export const isPrivateMac = (mac: string) => (parseInt(mac.slice(0, 2), 16) & 2) !== 0;
 
 export const tagList = (h: Host) => (h.Tags || "").split(",").map(t => t.trim()).filter(Boolean);
 
@@ -87,6 +95,7 @@ export interface Conf {
 	InfluxSkipTLS: boolean;
 	// Prometheus
 	PrometheusEnable: boolean;
+	EnvSet?: string[] | null;
 };
 
 export const emptyHost:Host = {
@@ -108,6 +117,8 @@ export const emptyHost:Host = {
 	OS: "",
 	Services: "",
 	Ports: "",
+	Hostname: "",
+	Macs: "",
 };
 
 export const emptyConf:Conf = {
@@ -169,6 +180,17 @@ export const [bkpHosts, setBkpHosts] = createSignal<Host[]>([]);
 export const [ifaces, setIfaces] = createSignal<string[]>([]);
 
 export const [appConfig, setAppConfig] = createSignal<Conf>(emptyConf);
+
+export const [hostsLoaded, setHostsLoaded] = createSignal(false);
+
+// The last request failed: what's on screen may be old
+export const [apiError, setApiError] = createSignal(false);
+
+// Server clock "2026-10-16 08:12:03": dates in the data are in its time zone, not the browser's.
+export const [serverNow, setServerNow] = createSignal("");
+
+// A resource that failed throws when read; this gives undefined instead.
+export const safe = <T,>(r: Resource<T>): T | undefined => r.error ? undefined : r();
 
 // What the last scan couldn't check, "" = all good
 export const [scanError, setScanError] = createSignal("");

@@ -18,6 +18,9 @@ func TestMaskKeep(t *testing.T) {
 		"telegram://123:abc@telegram?c=1": "telegram://123:********@telegram?c=1",
 		"discord://tok@chan":              "discord://********@chan",
 		"generic+http://h/hook":           "generic+http://h/hook",
+		"gotify://h/x?token=abc&title=t":  "gotify://h/x?token=********&title=t",
+		"host=db password=hunter2 port=1": "host=db password=******** port=1",
+		"password='a b' host=db":          "password=******** host=db",
 		"":                                "",
 	}
 	for in, want := range cases {

@@ -1,6 +1,6 @@
 import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { apiGetEvents, apiNetStats, apiNetStatus, apiSpeedTest } from "../functions/api";
-import { appConfig, Event, NetStat } from "../functions/exports";
+import { appConfig, Event, NetStat, safe } from "../functions/exports";
 
 const W = 800, H = 160, PAD = 28;
 
@@ -67,7 +67,7 @@ function Internet() {
   const [testing, setTesting] = createSignal(false);
   const [testErr, setTestErr] = createSignal("");
 
-  const list = () => (stats() ?? []) as NetStat[];
+  const list = () => (safe(stats) ?? []) as NetStat[];
   const speeds = createMemo(() => list().filter(s => s.DownMbps > 0).reverse());
   const uptime = createMemo(() => list().length ? Math.round(1000 * list().filter(s => s.Up).length / list().length) / 10 : null);
   const avgLatency = createMemo(() => {
@@ -109,13 +109,13 @@ function Internet() {
 
     <section class="wy-stats" aria-label="Summary">
       <div class="wy-stat">
-        <span class="k"><span class={"wy-dot " + (status()?.Up ? "on" : "")}></span>Status</span>
-        <span class="n">{status() ? (status().Up ? "Online" : "Down") : "…"}</span>
-        <span class="h">{status()?.DownSince ? "Down since " + status().DownSince : `Uptime ${uptime() ?? "–"}% in ${hours()} h`}</span>
+        <span class="k"><span class={"wy-dot " + (safe(status)?.Checked && safe(status)?.Up ? "on" : "")}></span>Status</span>
+        <span class="n">{!safe(status) ? (status.loading ? "…" : "–") : !safe(status).Checked ? "Not checked" : safe(status).Up ? "Online" : "Down"}</span>
+        <span class="h">{safe(status)?.Checked && safe(status)?.DownSince ? "Down since " + safe(status).DownSince : `Uptime ${uptime() ?? "–"}% in ${hours()} h`}</span>
       </div>
       <div class="wy-stat">
         <span class="k">Latency</span>
-        <span class="n">{status()?.Last?.Up ? Math.round(status().Last.LatencyMs) + " ms" : "–"}</span>
+        <span class="n">{safe(status)?.Last?.Up ? Math.round(safe(status).Last.LatencyMs) + " ms" : "–"}</span>
         <span class="h">Average {avgLatency() ?? "–"} ms</span>
       </div>
       <div class="wy-stat">
@@ -125,7 +125,7 @@ function Internet() {
       </div>
       <div class="wy-stat">
         <span class="k">Public IP</span>
-        <span class="n wy-mono" style={{ "font-size": "20px" }}>{status()?.PublicIP || "–"}</span>
+        <span class="n wy-mono" style={{ "font-size": "20px" }}>{safe(status)?.PublicIP || "–"}</span>
         <span class="h">{appConfig().PublicIPURL ? "Alerts when it changes" : "Lookup is off"}</span>
       </div>
     </section>
@@ -141,7 +141,7 @@ function Internet() {
           </select>
         </label>
       </div>
-      <Show when={list().length} fallback={<div class="wy-muted">{stats.loading ? "Loading…" : "No checks yet. The first one runs when the app starts."}</div>}>
+      <Show when={list().length} fallback={<div class="wy-muted">{stats.error ? "Couldn't load." : stats.loading ? "Loading…" : "No checks yet. The first one runs when the app starts."}</div>}>
         <UptimeChart stats={list()}/>
         <div class="wy-legend">
           <span><i style={{ background: "var(--wy-on)" }}></i>Online</span>
@@ -152,7 +152,7 @@ function Internet() {
 
     <section class="wy-card" aria-label="Latency">
       <h2>Latency</h2>
-      <Show when={list().length} fallback={<div class="wy-muted">{stats.loading ? "Loading…" : "No checks yet."}</div>}>
+      <Show when={list().length} fallback={<div class="wy-muted">{stats.error ? "Couldn't load." : stats.loading ? "Loading…" : "No checks yet."}</div>}>
         <LatencyChart stats={list()}/>
         <div class="wy-legend">
           <span><i style={{ background: "var(--wy-accent)" }}></i>Latency to 1.1.1.1 / 8.8.8.8</span>
@@ -164,9 +164,9 @@ function Internet() {
     <div class="wy-cols">
       <section class="wy-card" aria-label="Outages">
         <h2>Outages and IP changes</h2>
-        <Show when={events()?.length} fallback={<div class="wy-muted">None recorded.</div>}>
+        <Show when={safe(events)?.length} fallback={<div class="wy-muted">{events.error ? "Couldn't load." : "None recorded."}</div>}>
           <ul class="wy-events">
-            <For each={events()}>{(e) =>
+            <For each={safe(events)}>{(e) =>
               <li>
                 <i class={"bi " + (e.Kind === "outage" ? "bi-wifi-off" : "bi-arrow-left-right")} style={{ color: e.Kind === "outage" ? "var(--wy-danger)" : "var(--wy-accent)" }} aria-hidden="true"></i>
                 <span class="wy-muted wy-mono">{e.Date}</span><span>{e.Msg}</span>

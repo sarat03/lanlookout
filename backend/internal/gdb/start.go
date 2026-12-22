@@ -74,7 +74,19 @@ func migrate(db *gorm.DB) {
 	tab = db.Table("dnsstats")
 	err = tab.AutoMigrate(&models.DNSStat{})
 	check.IfError(err)
+
+	// Not as model tags: now and history share a model, and index names must be unique
+	for _, index := range []string{
+		`history_mac ON history ("MAC", "DATE")`,
+		`history_date ON history ("DATE")`,
+		`dnsstats_day ON dnsstats ("DAY", "IP", "DOMAIN")`,
+	} {
+		check.IfError(db.Exec("CREATE INDEX IF NOT EXISTS " + index).Error)
+	}
 }
+
+// pragmas - in the address, so every connection of the pool gets them
+const pragmas = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 
 // connect - choose DB and connect
 func connect() (db *gorm.DB) {
@@ -96,12 +108,10 @@ func connect() (db *gorm.DB) {
 
 	if pgFail || conf.AppConfig.UseDB != "postgres" {
 
-		db, err = gorm.Open(sqlite.Open(conf.AppConfig.DBPath), gormConf)
+		db, err = gorm.Open(sqlite.Open(conf.AppConfig.DBPath+pragmas), gormConf)
 
 		if !check.IfError(err) {
 			slog.Info("Connected to DB: SQLite")
-			db.Exec("PRAGMA journal_mode = wal;")
-			db.Exec("PRAGMA busy_timeout = 5000;")
 		}
 	}
 	return db

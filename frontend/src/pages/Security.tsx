@@ -1,6 +1,6 @@
 import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { apiSecurity, apiSecurityScan } from "../functions/api";
-import { appConfig, Finding } from "../functions/exports";
+import { appConfig, Finding, safe } from "../functions/exports";
 
 function Security() {
 
@@ -8,19 +8,19 @@ function Security() {
   const [starting, setStarting] = createSignal(false);
   const [showLow, setShowLow] = createSignal(false);
 
-  const findings = createMemo(() => ((data()?.Findings ?? []) as Finding[]));
+  const findings = createMemo(() => ((safe(data)?.Findings ?? []) as Finding[]));
   const shown = createMemo(() => findings().filter(f => showLow() || f.Severity !== "low"));
-  const count = (s: string) => findings().filter(f => f.Severity === s).length;
-  const running = () => starting() || data()?.Running;
+  const count = (s: string) => safe(data) ? findings().filter(f => f.Severity === s).length : "–";
+  const running = () => starting() || safe(data)?.Running;
 
   const scan = async () => {
     setStarting(true);
-    await apiSecurityScan();
+    try { await apiSecurityScan(); } catch { setStarting(false); return; }
     await new Promise(r => setTimeout(r, 1000));
     // Poll until the background scan finishes.
     for (let i = 0; i < 300; i++) {
       await refetch();
-      if (!data()?.Running) break;
+      if (!safe(data)?.Running) break;
       await new Promise(r => setTimeout(r, 2000));
     }
     setStarting(false);
@@ -33,7 +33,7 @@ function Security() {
         <h1>Security</h1>
         <div class="wy-sub">
           Services on your devices that are risky to leave open.
-          {data()?.LastScan ? " Last scan " + data().LastScan + "." : findings().length ? " Results from an earlier scan." : " Not scanned since the app started."}
+          {!safe(data) ? "" : safe(data)?.LastScan ? " Last scan " + safe(data).LastScan + "." : findings().length ? " Results from an earlier scan." : " Not scanned since the app started."}
           {appConfig().SecScanHours > 0 ? ` Runs every ${appConfig().SecScanHours} h.` : ""}
         </div>
       </div>
@@ -56,7 +56,7 @@ function Security() {
         </label>
       </div>
       <Show when={shown().length} fallback={<div class="wy-muted">
-        {data.loading ? "Loading…" : data()?.LastScan ? "Nothing risky found." : "Nothing risky found so far. Press Scan now to check again."}
+        {data.error ? "Couldn't load the results. This doesn't mean nothing was found." : data.loading ? "Loading…" : safe(data)?.LastScan ? "Nothing risky found." : "Nothing risky found so far. Press Scan now to check again."}
       </div>}>
         <ul class="wy-list" style={{ "list-style": "none", padding: 0, margin: 0 }}>
           <For each={shown()}>{(f) =>

@@ -16,6 +16,9 @@ func HistoryTrim() {
 			time.Sleep(time.Duration(1) * time.Hour) // Every hour
 
 			hours := conf.AppConfig.TrimHist
+			if hours < 1 { // off: keep everything
+				continue
+			}
 			nowMinus := time.Now().Add(-time.Duration(hours) * time.Hour)
 			date := nowMinus.Format("2006-01-02 15:04:05")
 

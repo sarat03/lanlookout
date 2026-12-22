@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,16 +52,17 @@ func LastError() string {
 // Start - poll every 5 minutes, refresh the threat list daily
 func Start() {
 	go func() {
-		since := time.Now().Add(-5 * time.Minute)
+		since := time.Now().Truncate(time.Second).Add(-5 * time.Minute)
 		var listAt time.Time
+		var listURL string
 		for {
 			if conf.AppConfig.DNSType != "" && conf.AppConfig.DNSURL != "" {
-				if conf.AppConfig.ThreatListURL != "" && time.Since(listAt) > 24*time.Hour {
-					if err := loadThreats(conf.AppConfig.ThreatListURL); err == nil {
-						listAt = time.Now()
+				if u := conf.AppConfig.ThreatListURL; u != "" && (u != listURL || time.Since(listAt) > 24*time.Hour) {
+					if err := loadThreats(u); err == nil {
+						listAt, listURL = time.Now(), u
 					}
 				}
-				now := time.Now()
+				now := time.Now().Truncate(time.Second) // Pi-hole takes whole seconds
 				if err := Poll(since, now); err == nil {
 					since = now
 				}
@@ -95,6 +97,8 @@ func Poll(since, until time.Time) error {
 		return err
 	}
 
+	// Both servers count the borders their own way; a query on it belongs to one poll only.
+	qs = slices.DeleteFunc(qs, func(q Query) bool { return q.Time.Before(since) || !q.Time.Before(until) })
 	store(qs)
 	return nil
 }
@@ -175,6 +179,12 @@ func loadThreats(u string) error {
 	}
 	defer resp.Body.Close()
 	list := ParseList(io.LimitReader(resp.Body, 100<<20))
+	// Keep the old list rather than switch the alerts off with an error page.
+	if resp.StatusCode != http.StatusOK || len(list) == 0 {
+		err = fmt.Errorf("%s, %d domains", resp.Status, len(list))
+		slog.Error("Threat list download failed", "err", err)
+		return err
+	}
 	mu.Lock()
 	threats = list
 	alerted = map[string]bool{}
@@ -277,7 +287,7 @@ func piholeQueries(base, pass string, since, until time.Time) ([]Query, error) {
 		s := strings.ToUpper(q.Status)
 		blocked := strings.Contains(s, "GRAVITY") || strings.Contains(s, "REGEX") ||
 			strings.Contains(s, "DENYLIST") || strings.Contains(s, "BLOCKED") || strings.Contains(s, "BLACKLIST")
-		out = append(out, Query{time.Unix(int64(q.Time), 0), q.Client.IP, q.Domain, blocked})
+		out = append(out, Query{time.UnixMilli(int64(q.Time * 1000)), q.Client.IP, q.Domain, blocked})
 	}
 	return out, nil
 }

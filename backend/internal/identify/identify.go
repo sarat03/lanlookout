@@ -29,6 +29,7 @@ var (
 	mu    sync.Mutex
 	byIP  = map[string]*Info{}
 	byMAC = map[string]*Info{}
+	ipMAC = map[string]string{} // who had this IP at the last scan
 	// Gateways - IPs that announced a UPnP InternetGatewayDevice (for the security check)
 	Gateways = map[string]bool{}
 )
@@ -65,10 +66,18 @@ func Start() {
 func Apply(h *models.Host) {
 
 	mu.Lock()
+	// The router gave this IP to another device: what we heard there was the old one.
+	mac := strings.ToLower(h.Mac)
+	if prev, ok := ipMAC[h.IP]; ok && prev != mac {
+		delete(byIP, h.IP)
+		delete(Gateways, h.IP)
+	}
+	ipMAC[h.IP] = mac
+
 	var merged Info
 	merged.Services = map[string]bool{}
 	merged.SSDP = map[string]string{}
-	for _, src := range []*Info{byIP[h.IP], byMAC[strings.ToLower(h.Mac)]} {
+	for _, src := range []*Info{byIP[h.IP], byMAC[mac]} {
 		if src == nil {
 			continue
 		}
@@ -105,6 +114,9 @@ func Apply(h *models.Host) {
 	}
 	if h.Type == "" {
 		h.Type = typ
+	}
+	if n := first(merged.Hostname, merged.Name); n != "" {
+		h.Hostname = n
 	}
 	if h.Name == "" {
 		h.Name = first(merged.Name, merged.Hostname)

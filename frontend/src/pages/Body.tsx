@@ -1,9 +1,10 @@
-import { createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show, onCleanup } from "solid-js";
 
-import { bkpHosts, editNames, Host, ifaces, selectedIDs, setEditNames, setSelectedIDs, tagList } from "../functions/exports";
+import { bkpHosts, editNames, Host, hostsLoaded, ifaces, selectedIDs, setEditNames, setSelectedIDs, tagList } from "../functions/exports";
 import { apiAddHost, apiDelHost, apiKnownAll, apiRescan, apiScanStatus } from "../functions/api";
 import { getHosts } from "../functions/atstart";
 
+import LinkSuggestions from "../components/Body/LinkSuggestions";
 import TableRow from "../components/Body/TableRow";
 
 type Status = "all" | "on" | "off" | "new";
@@ -17,7 +18,9 @@ function numIP(ip: string) {
 // ponytail: CSV built in the browser from the host list already loaded
 function exportCSV(hosts: Host[]) {
   const cols: (keyof Host)[] = ["Name", "IP", "Mac", "Hw", "Iface", "Type", "Tags", "Known", "Watch", "Now", "Date", "DNS"];
-  const esc = (v: unknown) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  // A device picks its own name: "=..." must not run as a formula in Excel
+  const text = (v: unknown) => String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&");
+  const esc = (v: unknown) => '"' + text(v).replace(/"/g, '""') + '"';
   const csv = [cols.join(","), ...hosts.map(h => cols.map(c => esc(h[c])).join(","))].join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -27,6 +30,8 @@ function exportCSV(hosts: Host[]) {
 }
 
 function Body() {
+
+  onCleanup(() => setEditNames(false)); // or the minute refresh stays paused on other pages
 
   const [status, setStatusRaw] = createSignal<Status>(read("wyStatus", "all") as Status);
   const [iface, setIfaceRaw] = createSignal(read("wyIface", ""));
@@ -65,7 +70,7 @@ function Body() {
       (s === "all" || (s === "on" && h.Now == 1) || (s === "off" && h.Now != 1) || (s === "new" && h.Known != 1))
       && (!iface() || h.Iface === iface())
       && (!allTags().includes(tag()) || tagList(h).includes(tag())) // stale saved tag = no filter
-      && (!q || [h.Name, h.IP, h.Mac, h.Hw, h.Iface, h.DNS, h.Type, h.Tags, h.Owner, h.Model, h.OS, h.Services].join(" ").toLowerCase().includes(q))
+      && (!q || [h.Name, h.IP, h.Mac, h.Macs, h.Hostname, h.Hw, h.Iface, h.DNS, h.Type, h.Tags, h.Owner, h.Model, h.OS, h.Services].join(" ").toLowerCase().includes(q))
     );
     const f = sort() as keyof Host;
     const dir = desc() ? -1 : 1;
@@ -89,14 +94,16 @@ function Body() {
 
   const handleRescan = async () => {
     setScanning(true);
-    const before = await apiScanStatus();
-    await apiRescan();
-    // Poll until the scan finishes (arp-scan can take a while on big networks).
-    for (let i = 0; i < 120; i++) {
-      await new Promise(r => setTimeout(r, 1000));
-      if (await apiScanStatus() !== before) break;
-    }
-    getHosts();
+    try {
+      const before = await apiScanStatus();
+      await apiRescan();
+      // Poll until the scan finishes (arp-scan can take a while on big networks).
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 1000));
+        if (await apiScanStatus() !== before) break;
+      }
+      getHosts();
+    } catch { /* the warning on top says so */ }
     setScanning(false);
   };
 
@@ -122,7 +129,7 @@ function Body() {
     for (let id of selectedIDs()) {
       await apiDelHost(id);
     }
-    window.location.href = '/';
+    window.location.href = '/hosts/';
   };
 
   return (
@@ -167,6 +174,8 @@ function Body() {
         </Show>
       </div>
     </Show>
+
+    <LinkSuggestions/>
 
     <Show when={adding()}>
       <form class="wy-card" style={{ "flex-direction": "row", "flex-wrap": "wrap", "align-items": "flex-end", gap: "12px" }} onSubmit={handleAdd} aria-label="Add host">
@@ -239,7 +248,7 @@ function Body() {
 
     <section class="wy-list" aria-label="Host list">
       <For each={visible()} fallback={
-        <div class="wy-empty">{bkpHosts().length ? "No hosts match. Clear the search or pick All." : "No hosts yet. The first scan will fill this list."}</div>
+        <div class="wy-empty">{bkpHosts().length ? "No hosts match. Clear the search or pick All." : !hostsLoaded() ? "Loading…" : "No hosts yet. The first scan will fill this list."}</div>
       }>{(host) =>
         <TableRow host={host}></TableRow>
       }</For>

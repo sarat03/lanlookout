@@ -21,15 +21,24 @@ var (
 	usedURL string
 )
 
-// Add - publish discovery config, state and attributes for one host
-func Add(host models.Host) {
+// Add - publish all hosts. Stops at the first failure, the server is gone then.
+func Add(hosts []models.Host) {
 
 	c := connect()
 	if c == nil {
 		return
 	}
+	for _, host := range hosts {
+		if !add(c, host) {
+			return
+		}
+	}
+}
 
-	id := "lanlookout_" + strings.ReplaceAll(host.Mac, ":", "")
+// add - publish discovery config, state and attributes for one host
+func add(c paho.Client, host models.Host) bool {
+
+	id := entityID(host)
 	base := "lanlookout/" + id
 	name := host.Name
 	if name == "" {
@@ -59,16 +68,39 @@ func Add(host models.Host) {
 		state = "ON"
 	}
 
-	pub(c, "homeassistant/binary_sensor/"+id+"/config", cfg)
-	pub(c, base+"/attr", attr)
-	pub(c, base+"/state", []byte(state))
+	return pub(c, "homeassistant/binary_sensor/"+id+"/config", cfg) &&
+		pub(c, base+"/attr", attr) &&
+		pub(c, base+"/state", []byte(state))
 }
 
-func pub(c paho.Client, topic string, payload []byte) {
-	t := c.Publish(topic, 0, true, payload)
-	if t.WaitTimeout(5*time.Second) && t.Error() != nil {
-		slog.Error("MQTT publish failed", "topic", topic, "err", t.Error())
+// entityID - from the first address, so a linked phone stays one entity
+func entityID(host models.Host) string {
+	return "lanlookout_" + strings.ReplaceAll(host.AllMacs()[0], ":", "")
+}
+
+// Remove - delete the entity from Home Assistant (an empty retained message)
+func Remove(host models.Host) {
+	if conf.AppConfig.MqttURL == "" {
+		return
 	}
+	if c := connect(); c != nil {
+		id := entityID(host)
+		pub(c, "homeassistant/binary_sensor/"+id+"/config", nil)
+		pub(c, "lanlookout/"+id+"/attr", nil)
+		pub(c, "lanlookout/"+id+"/state", nil)
+	}
+}
+
+func pub(c paho.Client, topic string, payload []byte) bool {
+	if payload == nil {
+		payload = []byte{}
+	}
+	t := c.Publish(topic, 0, true, payload)
+	if !t.WaitTimeout(5*time.Second) || t.Error() != nil {
+		slog.Error("MQTT publish failed", "topic", topic, "err", t.Error())
+		return false
+	}
+	return true
 }
 
 // connect - reuse the client, reconnect when the URL or login changed

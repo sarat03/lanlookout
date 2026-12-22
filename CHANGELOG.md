@@ -1,6 +1,38 @@
 # Change Log
 All notable changes to this project are documented in this file.
 
+## [v0.2.0] - 2026-12-22
+### Added
+- Link devices: phones that change their private MAC address no longer have to show up as new devices. Hosts suggests likely matches (same announced name, or same model right after the old address went quiet), and a device page can link any two by hand. The linked device keeps its name, owner, tags and history. Nothing is linked automatically and every link can be undone
+- Private MAC addresses are labelled on Hosts and on the device page
+- API: `/api/links`, `/api/host/link/{id}/{into}`, `/api/host/unlink/{id}/{mac}`, `/api/host/nolink/{id}/{into}`; `/api/host/meta/{id}` also takes `name` and `known`
+- Reorder people on Home with the arrow keys
+- Settings lists the options set by environment variables, which win again after a restart
+### Changed
+- Themes and icons are built in, the UI loads nothing from a CDN. Themes that used Google Fonts now use their fallback font
+- `TRIM_HIST` 0 keeps everything. An empty or invalid value in Settings keeps the old one; before, it became 0 and deleted all history, events and statistics
+- The config file is readable only by the user LanLookout runs as (mode 0600)
+- Go and npm packages updated
+### Fixed
+- Internet showed Online when checks were off or none had run yet
+- Pages that failed to load looked like "no devices" or "nothing found"; they now say so
+- "New today" and other dates follow the server's time zone
+- Names with `/`, `?` or `#` were cut off, and typing a name on Hosts was interrupted by the refresh every minute
+- History opened directly said "No hosts to show"
+- "Send test notification" always said it was sent. It now shows the error
+- A device that got another device's old IP took over its name and model
+- Prometheus kept old series after a rename, IP change or delete; Home Assistant (MQTT) kept deleted devices
+- A failed threat list download replaced the list and turned alerts off for a day; a new list URL applies at the next poll
+- A failed speed test was repeated, with its 25 MB download, at every internet check
+- DNS queries at the edge of two polls could be counted twice
+- An unreachable InfluxDB or MQTT server no longer blocks the web UI, and is tried once per scan instead of once per device
+- Adding a MAC address in capitals or with dashes made a duplicate. Editing or opening a device that doesn't exist gives an error, not an empty device
+- Two scan restarts at the same moment could crash the app
+- SQLite waits for a lock on every connection; indexes on history and DNS statistics
+- `password=` in `PG_CONNECT` and tokens in URL parameters are masked in the API
+- CSV export: a device name can't run as a spreadsheet formula
+- Releases get their binaries and packages again
+
 ## [v0.1.9] - 2026-12-22
 ### Security
 - Other websites could change or delete devices when LanLookout was opened over plain `http://` on a LAN address, where browsers don't send `Sec-Fetch-Site`. Such requests are now refused, also from other apps on the same machine. Scripts, curl and Home Assistant are not affected; a browser bookmark to an API address that changes something (e.g. `/api/wol/...`) no longer works over `http://`

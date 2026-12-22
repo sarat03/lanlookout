@@ -7,10 +7,12 @@ function MacHistory(_props: any) {
 
   const [hist, setHist] = createStore<Host[]>([]);
   let interval: number;
+  let gone = false;
 
   onMount(async () => {
     const newHistory = await getHistoryForMac(_props.mac, _props.date);
     setHist(newHistory);
+    if (gone) return; // left the page while loading
     interval = setInterval(async () => {
       // console.log("Upd Hist", new Date());
       const newHistory = await getHistoryForMac(_props.mac, _props.date);
@@ -19,6 +21,7 @@ function MacHistory(_props: any) {
   });
 
   onCleanup(() => {
+    gone = true;
     clearInterval(interval);
   });
 

@@ -1,5 +1,5 @@
 import { createResource, For } from "solid-js"
-import { appConfig } from "../../functions/exports"
+import { appConfig, safe } from "../../functions/exports"
 import { apiGetIfaces, apiPath } from "../../functions/api"
 import Field from "./Field"
 
@@ -10,7 +10,7 @@ function Scan() {
   // Configured ones stay listed even if missing here (e.g. a VLAN that's down).
   const [found] = createResource(apiGetIfaces);
   const chosen = () => (appConfig().Ifaces || "").split(/\s+/).filter(Boolean);
-  const ifaces = () => [...new Set([...(found() || []), ...chosen()])];
+  const ifaces = () => [...new Set([...(safe(found) || []), ...chosen()])];
 
   return (
     <section class="wy-card" aria-label="Scanning">
@@ -29,7 +29,7 @@ function Scan() {
           </div>
         </Field>
         <Field id="timeout" label="Scan every (seconds)" help="Shorter means faster alerts and more network traffic.">
-          <input id="timeout" name="timeout" type="number" min="1" class="wy-input wy-mono" value={appConfig().Timeout}></input>
+          <input id="timeout" name="timeout" type="number" min="1" required class="wy-input wy-mono" value={appConfig().Timeout}></input>
         </Field>
         <Field id="arpargs" label="Arguments for arp-scan" help={<>Optional, for example <code>-r 1</code>. Set log level to debug to see the full command. <a class="wy-link" href={docs} target="_blank">Docs</a></>}>
           <input id="arpargs" name="arpargs" type="text" class="wy-input wy-mono" value={appConfig().ArpArgs}></input>
@@ -50,8 +50,8 @@ function Scan() {
             }</For>
           </select>
         </Field>
-        <Field id="trim" label="Keep history (hours)" help="Older history is removed.">
-          <input id="trim" name="trim" type="number" min="1" class="wy-input wy-mono" value={appConfig().TrimHist}></input>
+        <Field id="trim" label="Keep history (hours)" help="Older history is removed. 0 = keep everything.">
+          <input id="trim" name="trim" type="number" min="0" required class="wy-input wy-mono" value={appConfig().TrimHist}></input>
         </Field>
         <Field id="usedb" label="Database" help="SQLite needs no setup. PostgreSQL suits larger networks.">
           <select id="usedb" name="usedb" class="wy-input">

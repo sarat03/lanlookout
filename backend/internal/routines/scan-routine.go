@@ -48,7 +48,7 @@ func startScan(quit chan bool) {
 			return
 		default:
 		}
-		compareHosts(foundHostsMap, failed)
+		export(compareHosts(foundHostsMap, failed))
 
 		select {
 		case <-quit:
@@ -93,28 +93,55 @@ func joinErrors(failed map[string]error) string {
 	return strings.Join(list, "; ")
 }
 
-// misses - consecutive missed scans per MAC.
+// misses - consecutive missed scans per device (its first MAC).
 // ponytail: in memory, so a restart can repeat one offline alert.
 var misses = map[string]int{}
 
 // compareMu - a rescan can start while the old scan goroutine is still comparing.
 var compareMu sync.Mutex
 
-// compareHosts - failed: interfaces that couldn't be scanned. Their missing hosts keep
+// exportMu - one export at a time, so an older scan can't overwrite a newer one halfway
+var exportMu sync.Mutex
+
+// export - send the hosts to InfluxDB and MQTT. Without compareMu: an unreachable
+// server takes seconds to time out, and the API must not wait for that.
+func export(hosts []models.Host) {
+	exportMu.Lock()
+	defer exportMu.Unlock()
+
+	if conf.AppConfig.InfluxEnable {
+		influx.Add(conf.AppConfig, hosts)
+	}
+	if conf.AppConfig.MqttURL != "" {
+		mqtt.Add(hosts)
+	}
+}
+
+// compareHosts - returns the known hosts with their new state. failed: interfaces that couldn't be scanned. Their missing hosts keep
 // the last known state, a broken scan is not "everyone left".
-func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error) {
+func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error) (scanned []models.Host) {
 
 	compareMu.Lock()
 	defer compareMu.Unlock()
 
 	allHosts, ok := gdb.Select("now")
 	if !ok {
-		return
+		return nil
 	}
 
 	for _, aHost := range allHosts {
 
+		// Any address of a linked device counts; the current one wins.
+		macs := aHost.AllMacs()
 		fHost, exists := foundHostsMap[aHost.Mac]
+		for _, mac := range macs {
+			if f, ok := foundHostsMap[mac]; ok && !exists {
+				fHost, exists = f, true
+			}
+			if mac != aHost.Mac {
+				delete(foundHostsMap, mac)
+			}
+		}
 		if _, unknown := failed[aHost.Iface]; !exists && unknown {
 			continue
 		}
@@ -137,15 +164,22 @@ func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error)
 			}
 
 			delete(foundHostsMap, aHost.Mac)
+			if fHost.Mac != "" && fHost.Mac != aHost.Mac {
+				aHost.Mac, aHost.Hw = fHost.Mac, fHost.Hw
+				gdb.UpdateFields(aHost.ID, map[string]any{"MAC": aHost.Mac, "HW": aHost.Hw})
+			}
 
 			if conf.AppConfig.IdentifyEnable {
 				identify.Apply(&aHost)
 			}
+			if aHost.Hostname == "" {
+				aHost.Hostname = fHost.Name
+			}
 
-			if aHost.Watch == 1 && misses[aHost.Mac] >= offlineAfter() {
+			if aHost.Watch == 1 && misses[macs[0]] >= offlineAfter() {
 				notify.Status(aHost)
 			}
-			misses[aHost.Mac] = 0
+			misses[macs[0]] = 0
 
 			if aHost.Known == 1 && oldIP != "" && oldIP != aHost.IP {
 				notify.IPChange(aHost, oldIP)
@@ -153,8 +187,8 @@ func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error)
 
 		} else {
 			aHost.Now = 0
-			misses[aHost.Mac]++
-			if aHost.Watch == 1 && misses[aHost.Mac] == offlineAfter() {
+			misses[macs[0]]++
+			if aHost.Watch == 1 && misses[macs[0]] == offlineAfter() {
 				notify.Status(aHost)
 			}
 		}
@@ -164,15 +198,10 @@ func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error)
 		aHost.Date = time.Now().Format("2006-01-02 15:04:05")
 		gdb.Update("history", aHost)
 
-		if conf.AppConfig.InfluxEnable {
-			influx.Add(conf.AppConfig, aHost)
-		}
 		if conf.AppConfig.PrometheusEnable {
 			prometheus.Add(aHost)
 		}
-		if conf.AppConfig.MqttURL != "" {
-			mqtt.Add(aHost)
-		}
+		scanned = append(scanned, aHost)
 	}
 
 	for _, fHost := range foundHostsMap {
@@ -183,6 +212,9 @@ func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error)
 		if conf.AppConfig.IdentifyEnable {
 			identify.Apply(&fHost)
 		}
+		if fHost.Hostname == "" {
+			fHost.Hostname = fHost.Name
+		}
 		notify.Unknown(fHost) // Log and Shoutrrr
 
 		gdb.Update("now", fHost)
@@ -190,4 +222,5 @@ func compareHosts(foundHostsMap map[string]models.Host, failed map[string]error)
 
 	lastScan = time.Now()
 	scanErr = joinErrors(failed)
+	return scanned
 }

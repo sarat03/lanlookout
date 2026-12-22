@@ -2,16 +2,21 @@ package routines
 
 import (
 	"log/slog"
+	"sync"
 
 	"github.com/sarat03/lanlookout/internal/conf"
 )
 
 var (
-	quitScan = make(chan bool)
+	restartMu sync.Mutex // two restarts at once would close the channel twice
+	quitScan  = make(chan bool)
 )
 
 // ScanRestart - start or update routines
 func ScanRestart() {
+
+	restartMu.Lock()
+	defer restartMu.Unlock()
 
 	close(quitScan)
 

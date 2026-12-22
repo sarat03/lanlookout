@@ -28,6 +28,7 @@ const timeFmt = "2006-01-02 15:04:05"
 var (
 	mu        sync.Mutex
 	downSince time.Time // zero = internet up
+	checked   bool      // at least one check since the start
 	publicIP  string
 	lastSpeed time.Time
 	speedMu   sync.Mutex // one speed test at a time
@@ -35,6 +36,7 @@ var (
 
 // Status - for the Internet page
 type Status struct {
+	Checked   bool // false = checks are off or none ran yet, Up means nothing
 	Up        bool
 	DownSince string
 	PublicIP  string
@@ -45,7 +47,7 @@ type Status struct {
 func Current() Status {
 	mu.Lock()
 	defer mu.Unlock()
-	s := Status{Up: downSince.IsZero(), PublicIP: publicIP}
+	s := Status{Checked: checked && conf.AppConfig.NetCheckMin > 0, Up: downSince.IsZero(), PublicIP: publicIP}
 	if !downSince.IsZero() {
 		s.DownSince = downSince.Format(timeFmt)
 	}
@@ -101,7 +103,7 @@ func Check() models.NetStat {
 		}
 	}
 
-	if ok && conf.AppConfig.SpeedHours > 0 && time.Since(lastSpeed) >= time.Duration(conf.AppConfig.SpeedHours)*time.Hour {
+	if ok && conf.AppConfig.SpeedHours > 0 && speedDue() {
 		if down, up, err := Speed(conf.AppConfig.SpeedURL); err == nil {
 			stat.DownMbps, stat.UpMbps = down, up
 		}
@@ -109,6 +111,12 @@ func Check() models.NetStat {
 
 	gdb.AddNetStat(stat)
 	return stat
+}
+
+func speedDue() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return time.Since(lastSpeed) >= time.Duration(conf.AppConfig.SpeedHours)*time.Hour
 }
 
 // Latency - fastest TCP connect among targets, in ms
@@ -145,6 +153,7 @@ func Latency(targets []string, timeout time.Duration) (float64, bool) {
 func track(up bool, now time.Time) {
 	mu.Lock()
 	defer mu.Unlock()
+	checked = true
 	switch {
 	case !up && downSince.IsZero():
 		downSince = now
@@ -188,6 +197,11 @@ func Speed(base string) (down, up float64, err error) {
 	speedMu.Lock()
 	defer speedMu.Unlock()
 
+	// Count failures too, or a broken server gets the full download at every check.
+	mu.Lock()
+	lastSpeed = time.Now()
+	mu.Unlock()
+
 	base = strings.TrimRight(base, "/")
 	client := &http.Client{Timeout: 60 * time.Second}
 
@@ -200,6 +214,9 @@ func Speed(base string) (down, up float64, err error) {
 	}
 	n, err := io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, 0, errors.New("download: " + resp.Status)
+	}
 	if err != nil || n == 0 {
 		return 0, 0, fmt.Errorf("download: %v", err)
 	}
@@ -212,11 +229,11 @@ func Speed(base string) (down, up float64, err error) {
 	}
 	io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return down, 0, errors.New("upload: " + resp.Status)
+	}
 	up = mbps(upBytes, time.Since(start))
 
-	mu.Lock()
-	lastSpeed = time.Now()
-	mu.Unlock()
 	slog.Info("Speed test", "down_mbps", down, "up_mbps", up)
 	return down, up, nil
 }
